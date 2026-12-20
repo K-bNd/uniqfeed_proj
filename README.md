@@ -6,6 +6,10 @@ The goal is to do projects close to the company's product and [use cases](https:
 
 Most data should come from the [SoccerNet](https://www.soccer-net.org/home) team.
 
+## Courses
+
+Most of the courses and knowledge is featured in Stan Birchfield's [Intro to Computer Vision](https://sbirchfield.github.io/cvintro/index.html).
+
 ## Tasks
 
 - [ ] Sports Court Homography & Temporal Stabilization Pipeline
