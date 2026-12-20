@@ -8,6 +8,6 @@ Most data should come from the [SoccerNet](https://www.soccer-net.org/home) team
 
 ## Tasks
 
-[ ] Sports Court Homography & Temporal Stabilization Pipeline
-[ ] Real-Time Foreground Occlusion & Matting
-[ ] High-Throughput Video Harness & TensorRT/C++ Benchmarking
+- [ ] Sports Court Homography & Temporal Stabilization Pipeline
+- [ ] Real-Time Foreground Occlusion & Matting
+- [ ] High-Throughput Video Harness & TensorRT/C++ Benchmarking
