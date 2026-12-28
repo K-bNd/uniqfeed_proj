@@ -1,0 +1,200 @@
+import math
+from typing import Any
+
+from huggingface_hub import EvalResult, ModelCard, ModelCardData
+
+from configs.config_models import TrainConfig
+
+_METRIC_LABELS: dict[str, str] = {
+    # Legacy / generic keys
+    "test/loss": "Loss",
+    "test/acc": "Accuracy",
+    "test/top5": "Top-5 Accuracy",
+    "test/iou": "Mean IoU",
+    # KeypointL2Metric
+    "test/l2": "Keypoint L2 Error (px)",
+    "l2": "Keypoint L2 Error (px)",
+    "test/precision": "Keypoint Precision",
+    "precision": "Keypoint Precision",
+    "test/recall": "Keypoint Recall",
+    "recall": "Keypoint Recall",
+    "test/pcks-2.0": "PCK@2px",
+    "pcks-2.0": "PCK@2px",
+    "test/pcks-5.0": "PCK@5px",
+    "pcks-5.0": "PCK@5px",
+    "test/pcks-10.0": "PCK@10px",
+    "pcks-10.0": "PCK@10px",
+    "test/pcks-50.0": "PCK@50px",
+    "pcks-50.0": "PCK@50px",
+    # EvalAIMetric (camera calibration)
+    "test/evalai": "EvalAI Score (CR x Acc)",
+    "evalai": "EvalAI Score (CR x Acc)",
+    "test/completeness": "Completeness Ratio (CR)",
+    "completeness": "Completeness Ratio (CR)",
+    "test/eval_accuracy": "Camera Accuracy",
+    "eval_accuracy": "Camera Accuracy",
+    "test/eval_precision": "Line Reproj. Precision",
+    "eval_precision": "Line Reproj. Precision",
+    "test/eval_recall": "Line Reproj. Recall",
+    "eval_recall": "Line Reproj. Recall",
+    "test/l2_reprojection": "Line Reprojection Error (px)",
+    "l2_reprojection": "Line Reprojection Error (px)",
+}
+
+
+def _label_for_metric(key: str) -> str:
+    if key in _METRIC_LABELS:
+        return _METRIC_LABELS[key]
+    stripped = key.removeprefix("test/").removeprefix("val/")
+    if stripped in _METRIC_LABELS:
+        return _METRIC_LABELS[stripped]
+    if stripped.startswith("pcks-"):
+        return f"PCK@{stripped.removeprefix('pcks-')}px"
+    return key
+
+
+def _format_metric_value(value: float) -> str:
+    if math.isnan(value):
+        return "N/A"
+    if math.isinf(value):
+        return "∞" if value > 0 else "-∞"
+    return f"{value:.4f}"
+
+
+def create_model_card(
+    model_name: str,
+    dataset: str,
+    pipeline_tag: str,
+    config: TrainConfig,
+    test_metrics: dict[str, float],
+    wandb_url: str | None = None,
+    calibration_threshold_px: float | None = None,
+) -> ModelCard:
+    """Build a HuggingFace ModelCard from training and calibration evaluation results.
+
+    Args:
+        model_name: Short model identifier (e.g. "hrnetv2_w48_sportlight").
+        dataset: Dataset name (e.g. "soccernet-calibration-2023").
+        pipeline_tag: HuggingFace pipeline tag (e.g. "keypoint-detection").
+        config: Pydantic TrainConfig used for the run.
+        test_metrics: Dict of logged metric names to scalar values (e.g. from
+            ``KeypointL2Metric.compute_summary()`` / ``EvalAIMetric.compute_summary()``).
+        wandb_url: Optional WandB run URL for linking to training logs.
+        calibration_threshold_px: Optional reprojection threshold used by EvalAIMetric.
+
+    Returns:
+        ModelCard ready to push to the HuggingFace Hub.
+    """
+    eval_results: list[EvalResult] = []
+    for key, value in test_metrics.items():
+        if not math.isfinite(value):
+            continue
+        metric_type = key.replace("/", "_")
+        eval_results.append(
+            EvalResult(
+                task_type=pipeline_tag,
+                dataset_type=dataset,
+                dataset_name=dataset,
+                metric_type=metric_type,
+                metric_value=round(float(value), 4),
+                metric_name=_label_for_metric(key),
+            )
+        )
+
+    card_data = ModelCardData(
+        language="en",
+        license="mit",
+        library_name="pytorch",
+        tags=[
+            pipeline_tag,
+            "pytorch",
+            "lightning",
+            "soccernet",
+            "camera-calibration",
+            dataset,
+        ],
+        datasets=[dataset],
+        pipeline_tag=pipeline_tag,
+        eval_results=eval_results or None,
+    )
+
+    config_dict: dict[str, Any] = config.model_dump()
+    config_rows = "\n".join(
+        f"| `{k}` | `{v}` |" for k, v in config_dict.items()
+    )
+
+    # Group calibration vs. keypoint metrics when present
+    calibration_keys = {
+        "evalai",
+        "completeness",
+        "eval_accuracy",
+        "eval_precision",
+        "eval_recall",
+        "l2_reprojection",
+    }
+    keypoint_items: list[tuple[str, float]] = []
+    calibration_items: list[tuple[str, float]] = []
+
+    for key, value in test_metrics.items():
+        base = key.removeprefix("test/").removeprefix("val/")
+        if base in calibration_keys:
+            calibration_items.append((key, value))
+        else:
+            keypoint_items.append((key, value))
+
+    sections: list[str] = []
+    if calibration_items:
+        cal_rows = "\n".join(
+            f"| {_label_for_metric(k)} | {_format_metric_value(v)} |"
+            for k, v in calibration_items
+        )
+        thresh_note = (
+            f" (reprojection threshold: `{calibration_threshold_px:g}px`)"
+            if calibration_threshold_px is not None
+            else ""
+        )
+        sections.append(
+            f"## Camera Calibration Results (EvalAI){thresh_note}\n\n"
+            f"| Metric | Value |\n|--------|-------|\n{cal_rows}"
+        )
+
+    if keypoint_items:
+        kpt_rows = "\n".join(
+            f"| {_label_for_metric(k)} | {_format_metric_value(v)} |"
+            for k, v in keypoint_items
+        )
+        sections.append(
+            f"## Keypoint Detection Results\n\n"
+            f"| Metric | Value |\n|--------|-------|\n{kpt_rows}"
+        )
+
+    results_section = "\n\n".join(sections)
+
+    wandb_section = (
+        f"## Training Logs\n\nFull training curves available on [WandB]({wandb_url})."
+        if wandb_url
+        else ""
+    )
+
+    content = f"""{card_data.to_yaml()}
+
+# {model_name} trained on {dataset}
+
+This model was trained using the [cv_101](https://github.com/K-bNd/cv_101) deep learning framework.
+
+- **Task:** {pipeline_tag}
+- **Architecture:** {model_name}
+- **Dataset:** {dataset}
+- **Framework:** PyTorch + PyTorch Lightning + TorchMetrics
+
+{results_section}
+
+## Training Configuration
+
+| Parameter | Value |
+|-----------|-------|
+{config_rows}
+
+{wandb_section}
+"""
+    return ModelCard(content.strip() + "\n")
