@@ -1,1 +1,1 @@
-from .soccernet_calibration import BiSeNetV2
+from .soccernet_calibration import SoccerNetCalibrationDataModule

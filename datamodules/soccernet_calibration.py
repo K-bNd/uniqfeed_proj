@@ -2,24 +2,22 @@ import json
 import os
 import sys
 
-import cv2 as cv
 import huggingface_hub
 import lightning as L
-import numpy as np
 import torch
 from datasets import load_dataset
 from torch.utils.data import DataLoader
 from torchvision.transforms import v2
 
 from configs.config_models import CalibrationTrainConfig
-from datamodules.soccerpitch import SoccerPitch, SOCCERNET_MEAN, SOCCERNET_STD
+from datamodules.soccerpitch import SOCCERNET_MEAN, SOCCERNET_STD, SoccerPitch
 
 
-class SoccerNetDataset(L.LightningDataModule):
+class SoccerNetCalibrationDataModule(L.LightningDataModule):
     def __init__(
         self,
-        data_dir,
         config: CalibrationTrainConfig,
+        data_dir: str = "SoccerNet/SN-Calibration-2023",
     ):
         self.data_dir = data_dir
         self.config = config
@@ -161,50 +159,11 @@ class SoccerNetDataset(L.LightningDataModule):
             """)
             raise  # Re-raise the exception after printing help
 
-    def __getitem__(self, index):
-        item = self.data[index]
-
-        img = cv.imread(item["image_path"])  # DONE
-        img = cv.resize(
-            img,
-            (self.width, self.height),
-            interpolation=cv.INTER_LINEAR,  # type: ignore
-        )  # type: ignore # DONE
-
-        mask = np.zeros(img.shape[:-1], dtype=np.uint8)
-        img = np.asarray(img, np.float32) / 255.0  # DONE
-        img -= self.mean  # DONE
-        img /= self.std  # DONE
-        img = img.transpose((2, 0, 1))  # NEEDED?
-        for class_number, class_ in enumerate(SoccerPitch.LINES_CLASSES):
-            if class_ in item["annotations"]:
-                key = class_
-                line = item["annotations"][key]
-                prev_point = line[0]
-                for i in range(1, len(line)):
-                    next_point = line[i]
-                    cv.line(
-                        mask,
-                        (
-                            int(prev_point["x"] * mask.shape[1]),
-                            int(prev_point["y"] * mask.shape[0]),
-                        ),
-                        (
-                            int(next_point["x"] * mask.shape[1]),
-                            int(next_point["y"] * mask.shape[0]),
-                        ),
-                        class_number + 1,
-                        2,
-                    )
-                    prev_point = next_point
-        return img, mask
-
     def train_dataloader(self):
         if self.train_dataset is None:
             raise RuntimeError(
                 "Train dataset not initialized. Run setup() first."
             )
-        # For IterableDataset, set shuffle=False in DataLoader; shuffling is handled by .shuffle() on the dataset itself.
         return DataLoader(
             self.train_dataset,
             batch_size=self.config.batch_size,
