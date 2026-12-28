@@ -1,10 +1,166 @@
-from SoccerNet.Downloader import SoccerNetDownloader
+from typing import Literal
+
+import lightning as L
+import torch
+
+from datamodules import SoccerNetCalibrationDataModule
+from models import MockNN, ModelImplem
+from task import BasicCalibration
+
+if torch.cuda.is_available():
+    capability = torch.cuda.get_device_capability()[0]
+    if capability >= 9:  # Hopper / Blackwell — BF16 Tensor Cores
+        torch.set_float32_matmul_precision("medium")
+    elif capability >= 8:  # Ampere — TF32 Tensor Cores
+        torch.set_float32_matmul_precision("high")
+    # else: Pascal/Volta/Turing — no TF32, keep default "highest"
+from argparse import ArgumentParser
+
+from lightning.pytorch.callbacks import (
+    Callback,
+    EarlyStopping,
+    LearningRateMonitor,
+    ModelCheckpoint,
+)
+from lightning.pytorch.loggers import WandbLogger
+from yaml import FullLoader, load
+
+from configs import CalibrationTrainConfig, TrainConfig
+from utils.model_card import create_model_card
 
 
-def main():
-    mySoccerNetDownloader = SoccerNetDownloader(LocalDirectory="path/to/SoccerNet")
-    print("Hello from uniqfeed-proj!")
+def pick_dataset(
+    dataset: str, config: TrainConfig | CalibrationTrainConfig
+) -> tuple[L.LightningDataModule, Literal["camera-calibration"]]:
+    """Init datamodule based on the dataset name
+    Args:
+        dataset (str): The name of the dataset
+        config (TrainConfig): config info
+    Returns:
+        datamodule (L.LightningDataModule): The datamodule
+        task_type (Literal["camera-calibration"]): The HF pipeline tag
+    """
+    task_type = "camera-calibration"
+    match dataset:
+        case "sn-calibration-2023":
+            datamodule = SoccerNetCalibrationDataModule(config)  # type: ignore
+        case _:
+            raise NotImplementedError(
+                "The chosen dataset is invalid, please choose from the following: sn-calibration"
+            )
+
+    return datamodule, task_type
+
+
+def pick_model(
+    model: str,
+    in_channels: int,
+    num_classes: int,
+    image_width: int = 224,
+    image_height: int = 224,
+) -> ModelImplem:
+    """Init model based on the model name"""
+    match model:
+        case "mock":
+            return MockNN(10, 100, 1000)
+        case _:
+            raise NotImplementedError(
+                "The chosen model is invalid, please choose from the following: mock"
+            )
+
+
+def get_config(
+    model: str, dataset: str
+) -> TrainConfig | CalibrationTrainConfig:
+    config_class = None
+    match [dataset, model]:
+        case ["sn-calibration-2023", _]:
+            config_class = CalibrationTrainConfig
+        case _:
+            config_class = TrainConfig
+    with open(f"configs/{dataset}.yaml", "r") as f:
+        return config_class(**load(f, Loader=FullLoader))
 
 
 if __name__ == "__main__":
-    main()
+    parser = ArgumentParser()
+
+    # Trainer arguments
+    parser.add_argument("--dataset", type=str, default="imagenet")
+    parser.add_argument("--model", type=str, default="resnet50")
+    parser.add_argument("--upload_model", type=bool, default=False)
+    parser.add_argument("--hf_username", type=str, default="kevin-nd")
+
+    # Parse the user inputs and defaults (returns a argparse.Namespace)
+    args = parser.parse_args()
+    config = get_config(args.model, args.dataset)
+    datamodule, task_type = pick_dataset(args.dataset, config)
+    model = pick_model(
+        args.model,
+        config.in_channels,
+        config.num_classes,
+        config.image_width,
+        config.image_height,
+    )
+    task = None
+    match [task_type, args.model]:
+        case ["camera-calibration", _]:
+            task = BasicCalibration(config)
+        case _:
+            raise NotImplementedError()
+
+    task.select_model(model)
+    config_dict = config.model_dump()
+    config_dict["model_name"] = args.model
+    wandb_logger = WandbLogger(project=args.dataset.capitalize())
+    wandb_logger.experiment.config.update(config_dict)
+    wandb_logger.watch(model)
+    # wandb_logger.watch(task)
+    checkpoint_callback = ModelCheckpoint(
+        filename="{epoch}-val_loss{val/loss:.2f}-val_top5{val/top5:.2f}",
+        monitor="val/loss",
+        mode="min",
+        save_top_k=5,
+    )
+    callbacks: list[Callback] = [
+        LearningRateMonitor("epoch"),
+        checkpoint_callback,
+    ]
+    if config.early_stopping:
+        callbacks.append(
+            EarlyStopping("val/loss", patience=config.early_stopping_patience)
+        )
+
+    # these steps are necessary to get the dataloader info for logging purposes
+    datamodule.prepare_data()
+    datamodule.setup("fit")
+    trainer = L.Trainer(
+        max_epochs=config.epochs,
+        logger=wandb_logger,
+        callbacks=callbacks,
+        log_every_n_steps=len(datamodule.train_dataloader()),
+        gradient_clip_val=config.gradient_clip_val,
+    )
+    trainer.fit(model=task, datamodule=datamodule)
+    trainer.test(task, datamodule=datamodule)
+
+    if args.upload_model:
+        repo_id = f"{args.hf_username}/{args.model}_{args.dataset}"
+        test_metrics = {
+            k: v.item()
+            for k, v in trainer.callback_metrics.items()
+            if k.startswith("test/")
+        }
+        wandb_url = (
+            wandb_logger.experiment.url if wandb_logger.experiment else None
+        )
+        card = create_model_card(
+            args.model,
+            args.dataset,
+            task_type,
+            config,
+            test_metrics,
+            wandb_url,
+        )  # task_type is already the HF pipeline tag
+        card.push_to_hub(repo_id)
+        task.model.push_to_hub(repo_id)
