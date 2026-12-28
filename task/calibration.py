@@ -5,7 +5,6 @@ import lightning as L
 from timm.optim import create_optimizer_v2
 from torch import nn, optim
 from torchmetrics import Accuracy
-from torchvision.transforms import v2
 
 from configs.config_models import TrainConfig
 from models import ModelImplem

@@ -10,7 +10,7 @@ from torch.utils.data import DataLoader
 from torchvision.transforms import v2
 
 from configs.config_models import CalibrationTrainConfig
-from datamodules.soccerpitch import SOCCERNET_MEAN, SOCCERNET_STD, SoccerPitch
+from datamodules.soccerpitch import SOCCERNET_MEAN, SOCCERNET_STD
 
 
 class SoccerNetCalibrationDataModule(L.LightningDataModule):

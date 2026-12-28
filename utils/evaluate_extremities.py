@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -30,7 +31,7 @@ def mirror_labels(lines_dict):
     :param lines_dict: dictionary whose keys will be mirrored
     :return: Dictionary with mirrored keys and same values
     """
-    mirrored_dict = dict()
+    mirrored_dict = {}
     for line_class, value in lines_dict.items():
         mirrored_dict[SoccerPitch.SYMETRIC_CLASSES[line_class]] = value
     return mirrored_dict
@@ -59,10 +60,8 @@ def evaluate_detection_prediction(
     detected_classes = set(detected_lines.keys())
     groundtruth_classes = set(groundtruth_lines.keys())
 
-    if "Circle central" in groundtruth_classes:
-        groundtruth_classes.remove("Circle central")
-    if "Circle central" in detected_classes:
-        detected_classes.remove("Circle central")
+    groundtruth_classes.discard("Circle central")
+    detected_classes.discard("Circle central")
 
     false_positives_classes = detected_classes - groundtruth_classes
     for false_positive_class in false_positives_classes:
@@ -210,7 +209,7 @@ if __name__ == "__main__":
     dataset_dir = os.path.join(args.soccernet, args.split)
     if not os.path.exists(dataset_dir):
         print("Invalid dataset path !")
-        exit(-1)
+        sys.exit(-1)
 
     annotation_files = [f for f in os.listdir(dataset_dir) if ".json" in f]
 
@@ -287,13 +286,13 @@ if __name__ == "__main__":
                 recalls.append(recall)
 
             for line_class, errors in reproj_errors.items():
-                if line_class in dict_errors.keys():
+                if line_class in dict_errors:
                     dict_errors[line_class].extend(errors)
                 else:
                     dict_errors[line_class] = errors
 
             for line_class, confusion_mat in per_class_conf.items():
-                if line_class in per_class_confusion_dict.keys():
+                if line_class in per_class_confusion_dict:
                     per_class_confusion_dict[line_class] += confusion_mat
                 else:
                     per_class_confusion_dict[line_class] = confusion_mat
@@ -336,6 +335,6 @@ if __name__ == "__main__":
         ax1.hist(v, bins=30, range=(0, 60))
         ax1.set_title(k)
         ax1.set_xlabel("Errors in pixel")
-        os.makedirs(f"./results/", exist_ok=True)
+        os.makedirs("./results/", exist_ok=True)
         plt.savefig(f"./results/{k}_detection_error.png")
         plt.close(fig)

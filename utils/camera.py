@@ -120,7 +120,7 @@ class Camera:
         """
         target_pts = np.array([pt[0] for pt in point_matches])
         src_pts = np.array([pt[1] for pt in point_matches])
-        _, rvec, t, inliers = cv.solvePnPRansac(
+        _, rvec, t, _inliers = cv.solvePnPRansac(
             target_pts, src_pts, self.calibration, None
         )
         self.rotation, _ = cv.Rodrigues(rvec)
@@ -175,7 +175,7 @@ class Camera:
         r2 = np.cross(r0, r1)
 
         R = np.column_stack((r0, r1, r2))
-        u, s, vh = np.linalg.svd(R)
+        u, _s, vh = np.linalg.svd(R)
         R = u @ vh
         if np.linalg.det(R) < 0:
             u[:, 2] *= -1
@@ -414,7 +414,7 @@ class Camera:
 
         polylines = field.sample_field_points()
         for key, line in polylines.items():
-            if key not in palette.keys():
+            if key not in palette:
                 print(f"Can't draw {key}")
                 continue
             prev_point = self.project_point(line[0])
@@ -466,7 +466,7 @@ class Camera:
         A[4, 4] = 2 * H[3] * H[6] - 2 * H[4] * H[7]
         A[4, 5] = H[6] * H[6] - H[7] * H[7]
 
-        u, s, vh = np.linalg.svd(A)
+        _u, _s, vh = np.linalg.svd(A)
         w = vh[-1]
         W = np.zeros((3, 3))
         W[0, 0] = w[0] / w[5]
