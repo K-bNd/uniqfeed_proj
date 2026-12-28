@@ -1,0 +1,7 @@
+image_width: 640
+image_height: 360
+num_keypoints: 57
+batch_size: 1024
+base_batch_size: 256
+linear_scaling_lr: True
+lr_scheduler: 'cosine'
