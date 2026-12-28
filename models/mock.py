@@ -1,0 +1,22 @@
+import torch
+from torch import nn
+
+from .model import ModelImplem
+
+
+class MockNN(ModelImplem, pipeline_tag="camera-calibration"):
+    def __init__(
+        self, in_features: int, hidden_features: int, out_features: int
+    ):
+        super().__init__()
+        self.model = nn.Sequential(
+            nn.Linear(in_features, hidden_features),
+            nn.ReLU(),
+            nn.Linear(hidden_features, out_features),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.model(x)
+
+    def forward_features(self, x: torch.Tensor) -> torch.Tensor:
+        raise NotImplementedError("BasicNN has no separable encoder layer")
