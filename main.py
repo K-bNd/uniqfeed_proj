@@ -251,11 +251,8 @@ if __name__ == "__main__":
         ckpt_path=None if args.fast_dev_run else "best",
     )
 
-    if (
-        not args.fast_dev_run
-        and is_calib
-        and args.model == "timm"
-    ):
+    erf_metrics: dict[str, float] | None = None
+    if not args.fast_dev_run and is_calib and args.model == "timm":
         import matplotlib.pyplot as plt
         import wandb
 
@@ -275,7 +272,24 @@ if __name__ == "__main__":
         plt.close(erf_fig)
 
     if args.upload_model:
-        repo_id = f"{args.hf_username}/{args.model}_{args.dataset}"
+        raw_model_name = (
+            config.backbone if is_calib else args.model
+        )
+        repo_slug = raw_model_name.replace(".", "-").replace("/", "-")
+        repo_id = f"{args.hf_username}/{repo_slug}_{args.dataset}"
+
+        val_metrics: dict[str, float] | None = None
+        if not args.fast_dev_run:
+            val_results = trainer.validate(
+                task, datamodule=datamodule, ckpt_path="best"
+            )
+            if val_results:
+                val_metrics = {
+                    k: float(v)
+                    for k, v in val_results[0].items()
+                    if k.startswith("val/")
+                }
+
         test_metrics = {
             k: v.item()
             for k, v in trainer.callback_metrics.items()
@@ -287,12 +301,16 @@ if __name__ == "__main__":
             else None
         )
         card = create_model_card(
-            args.model,
+            raw_model_name,
             args.dataset,
-            task_type,
+            "keypoint-detection",
             config,
             test_metrics,
-            wandb_url,
-        )  # task_type is already the HF pipeline tag
+            val_metrics=val_metrics,
+            erf_metrics=erf_metrics,
+            wandb_url=wandb_url,
+        )
+        raw_model = getattr(task.model, "_orig_mod", task.model)
+        # Push model first so our custom ModelCard overwrites the default card.
+        raw_model.push_to_hub(repo_id)
         card.push_to_hub(repo_id)
-        task.model.push_to_hub(repo_id)
