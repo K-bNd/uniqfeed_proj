@@ -48,4 +48,5 @@ class CalibrationTrainConfig(TrainConfig):
     conf_threshold: float = 0.1  # tune on valid
     dist_threshold: float = 5.0  # input-image pixels
     pos_weight: float = 1.0  # >1 upweights positive heatmap pixels
+    val_vis_every_n_epochs: int = 5  # 0 disables validation overlays
     # TODO: try Adaptive Wing Loss or focal/KL loss for sparse heatmaps

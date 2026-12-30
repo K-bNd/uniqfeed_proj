@@ -25,3 +25,4 @@ use_compile: true
 use_ema: true
 ema_decay: 0.999
 pos_weight: 5.0
+val_vis_every_n_epochs: 5
