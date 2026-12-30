@@ -1,8 +1,8 @@
-image_width: 640
-image_height: 360
+image_width: 960
+image_height: 540
 num_keypoints: 26
 background: true
-batch_size: 1024
-base_batch_size: 256
-linear_scaling_lr: True
+batch_size: 8
+base_batch_size: 8
+linear_scaling_lr: False
 lr_scheduler: 'cosine'
