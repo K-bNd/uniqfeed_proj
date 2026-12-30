@@ -60,6 +60,9 @@ class SoccerNetCalibrationDataset(Dataset):
 
         # One (N, 2) tensor per class, N = 0 if the class is not visible.
         # Coordinates are normalized, so resizing does not change them.
+        # TODO: 57-keypoint geometric expansion (Sportlight, arXiv:2410.07401)
+        # TODO: line-extremity target mode (K=2, NBJW / PnLCalib)
+        # TODO: random scale/crop/affine augmentation transforming points
         polylines = [torch.zeros((0, 2)) for _ in VALID_CLASSES]
         for name, points in annotation.items():
             if name in IGNORED_CLASSES or not points:

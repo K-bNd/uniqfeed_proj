@@ -40,6 +40,7 @@ class HRNetHeatmap(
             features_only=True,
         )
         # Fuse strides 4, 8, 16, 32 (feature stages 1..4).
+        # TODO: optional stride-2 upsample + stem skip (NBJW / PnLCalib)
         fused_channels = sum(self.backbone.feature_info.channels()[1:])
         self.neck = nn.Sequential(
             nn.Conv2d(
