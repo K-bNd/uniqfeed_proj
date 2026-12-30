@@ -1,5 +1,10 @@
 import torch
 from lightning.pytorch.callbacks import Callback
+from lightning.pytorch.trainer.states import TrainerFn
+
+
+def _is_fitting(trainer) -> bool:
+    return trainer is None or trainer.state.fn == TrainerFn.FITTING
 
 
 class EMACallback(Callback):
@@ -47,13 +52,16 @@ class EMACallback(Callback):
         self._backup = {}
 
     def on_validation_start(self, trainer, pl_module) -> None:
-        self._apply_ema(pl_module)
+        if _is_fitting(trainer):
+            self._apply_ema(pl_module)
 
     def on_validation_end(self, trainer, pl_module) -> None:
-        self._restore(pl_module)
+        if _is_fitting(trainer):
+            self._restore(pl_module)
 
-    def on_test_start(self, trainer, pl_module) -> None:
-        self._apply_ema(pl_module)
-
-    def on_test_end(self, trainer, pl_module) -> None:
-        self._restore(pl_module)
+    @torch.no_grad()
+    def on_fit_end(self, trainer, pl_module) -> None:
+        for name, param in pl_module.named_parameters():
+            if name in self.shadow:
+                param.copy_(self.shadow[name])
+        self._backup = {}
