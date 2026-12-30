@@ -35,6 +35,7 @@ from configs import CalibrationTrainConfig, TrainConfig
 from utils.ema import EMACallback
 from utils.erf import compute_pyramid_erf
 from utils.model_card import create_model_card
+from utils.visualize import plot_prediction_overlays
 
 
 def pick_dataset(
@@ -270,6 +271,42 @@ if __name__ == "__main__":
             for k, v in erf_metrics.items():
                 print(f"{k}: {v:.4f}")
         plt.close(erf_fig)
+
+    if not args.fast_dev_run and is_calib:
+        import matplotlib.pyplot as plt
+        import wandb
+
+        datamodule.setup("test")
+        batch = next(iter(datamodule.test_dataloader()))
+        device = next(task.parameters()).device
+        images = batch["image"].to(device)
+        task.eval()
+        with torch.no_grad():
+            logits = task(images).float()
+        if config.background:
+            probs = logits.softmax(dim=1)[:, : config.num_keypoints]
+        else:
+            probs = logits.sigmoid()
+        points = batch["points"]
+        inside = ((points >= 0) & (points <= 1)).all(dim=-1)
+        pred_fig = plot_prediction_overlays(
+            batch["image"],
+            probs.cpu(),
+            points,
+            batch["mask"] & inside,
+            conf_threshold=config.conf_threshold,
+            frame_ids=batch["frame_id"],
+            max_samples=4,
+        )
+        if wandb_logger is not None:
+            wandb_logger.experiment.log(
+                {"eval/predictions": wandb.Image(pred_fig)}
+            )
+        else:
+            pred_fig.savefig(
+                "eval_predictions.png", dpi=140, bbox_inches="tight"
+            )
+        plt.close(pred_fig)
 
     if args.upload_model:
         raw_model_name = (
