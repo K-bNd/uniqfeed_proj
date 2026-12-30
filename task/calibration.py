@@ -174,6 +174,35 @@ class BasicCalibration(L.LightningModule):
     def test_step(self, batch, batch_idx):
         self._shared_step(batch, "test")
 
+    def _build_param_groups(
+        self, start_lr: float, weight_decay: float
+    ) -> list[dict]:
+        """Split params into backbone/head and decay/no-decay groups."""
+        buckets: dict[tuple[bool, bool], list[torch.nn.Parameter]] = {}
+        for name, param in self.named_parameters():
+            if not param.requires_grad:
+                continue
+            is_backbone = "backbone." in name
+            no_decay = param.ndim <= 1 or name.endswith(".bias")
+            key = (is_backbone, no_decay)
+            buckets.setdefault(key, []).append(param)
+
+        groups = []
+        for (is_backbone, no_decay), params in buckets.items():
+            lr = (
+                start_lr * self.config.backbone_lr_mult
+                if is_backbone
+                else start_lr
+            )
+            groups.append(
+                {
+                    "params": params,
+                    "lr": lr,
+                    "weight_decay": 0.0 if no_decay else weight_decay,
+                }
+            )
+        return groups
+
     def configure_optimizers(self):
         start_lr = (
             self.config.base_lr
@@ -192,11 +221,15 @@ class BasicCalibration(L.LightningModule):
                 UserWarning,
             )
 
+        opt_params = dict(self.config.optimizer_params)
+        weight_decay = float(opt_params.pop("weight_decay", 0.0))
+        param_groups = self._build_param_groups(start_lr, weight_decay)
+
         optimizer = create_optimizer_v2(
-            self.parameters(),
+            param_groups,
             opt=self.config.optimizer,
             lr=start_lr,
-            **self.config.optimizer_params,
+            **opt_params,
         )
         if self.config.lr_scheduler == "plateau":
             scheduler = optim.lr_scheduler.ReduceLROnPlateau(
@@ -212,27 +245,44 @@ class BasicCalibration(L.LightningModule):
                 },
             }
 
-        warmup_epochs = max(1, min(int(self.config.epochs * 0.1), 5))
-        main_epochs = max(1, self.config.epochs - warmup_epochs)
+        has_trainer = self._trainer is not None
+        if has_trainer:
+            total_units = int(self.trainer.estimated_stepping_batches)
+            interval = "step"
+        else:
+            total_units = self.config.epochs
+            interval = "epoch"
+
+        warmup_units = max(1, int(total_units * self.config.warmup_ratio))
+        main_units = max(1, total_units - warmup_units)
 
         match self.config.lr_scheduler:
             case "cosine":
                 main_scheduler = optim.lr_scheduler.CosineAnnealingLR(
-                    optimizer, T_max=main_epochs
+                    optimizer,
+                    T_max=main_units,
+                    eta_min=self.config.min_lr,
                 )
             case "step":
                 main_scheduler = optim.lr_scheduler.StepLR(
-                    optimizer, step_size=max(1, main_epochs // 3)
+                    optimizer, step_size=max(1, main_units // 3)
                 )
             case other:
                 raise ValueError(f"Unknown lr_scheduler: {other}")
 
         warmup_scheduler = optim.lr_scheduler.LinearLR(
-            optimizer, start_factor=0.1, total_iters=warmup_epochs
+            optimizer, start_factor=0.1, total_iters=warmup_units
         )
         scheduler = optim.lr_scheduler.SequentialLR(
             optimizer,
             schedulers=[warmup_scheduler, main_scheduler],
-            milestones=[warmup_epochs],
+            milestones=[warmup_units],
         )
-        return {"optimizer": optimizer, "lr_scheduler": scheduler}
+        return {
+            "optimizer": optimizer,
+            "lr_scheduler": {
+                "scheduler": scheduler,
+                "interval": interval,
+                "frequency": 1,
+            },
+        }
