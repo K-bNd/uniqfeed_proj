@@ -9,6 +9,7 @@ from torch import nn, optim
 from configs.config_models import CalibrationTrainConfig
 from models import ModelImplem
 from utils.metrics import KeypointL2Metric
+from utils.visualize import plot_prediction_overlays
 
 
 def gaussian_heatmaps(
@@ -50,6 +51,7 @@ class BasicCalibration(L.LightningModule):
         super().__init__()
         self.config = config
         self.preprocessing = None
+        self._val_vis_batch: tuple | None = None
         self.metrics = nn.ModuleDict(
             {
                 stage: KeypointL2Metric(
@@ -177,6 +179,35 @@ class BasicCalibration(L.LightningModule):
 
     def on_validation_epoch_end(self) -> None:
         self._log_epoch_metrics("val")
+        if self._val_vis_batch is not None:
+            import matplotlib.pyplot as plt
+
+            images, probs, points, mask, frame_ids = self._val_vis_batch
+            self._val_vis_batch = None
+            fig = plot_prediction_overlays(
+                images,
+                probs,
+                points,
+                mask,
+                conf_threshold=self.config.conf_threshold,
+                frame_ids=frame_ids,
+                max_samples=4,
+            )
+            if self.logger is not None and hasattr(
+                self.logger.experiment, "log"
+            ):
+                import wandb
+
+                self.logger.experiment.log(
+                    {"val/predictions": wandb.Image(fig)}
+                )
+            else:
+                fig.savefig(
+                    f"val_predictions_epoch{self.current_epoch + 1}.png",
+                    dpi=140,
+                    bbox_inches="tight",
+                )
+            plt.close(fig)
 
     def on_test_epoch_end(self) -> None:
         self._log_epoch_metrics("test")
@@ -184,8 +215,34 @@ class BasicCalibration(L.LightningModule):
     def training_step(self, batch, batch_idx):
         return self._shared_step(batch, "train")
 
+    def _should_log_val_vis(self) -> bool:
+        every = self.config.val_vis_every_n_epochs
+        return (
+            every > 0
+            and self._trainer is not None
+            and not self.trainer.sanity_checking
+            and (self.current_epoch + 1) % every == 0
+        )
+
     def validation_step(self, batch, batch_idx):
         self._shared_step(batch, "val")
+        if batch_idx == 0 and self._should_log_val_vis():
+            with torch.no_grad():
+                logits = self(batch["image"][:4]).float()
+            probs = (
+                logits.softmax(dim=1)[:, : batch["points"].shape[1]]
+                if self.config.background
+                else logits.sigmoid()
+            )
+            points = batch["points"][:4]
+            inside = ((points >= 0) & (points <= 1)).all(dim=-1)
+            self._val_vis_batch = (
+                batch["image"][:4].detach().cpu(),
+                probs.detach().cpu(),
+                points.detach().cpu(),
+                (batch["mask"][:4] & inside).detach().cpu(),
+                list(batch.get("frame_id", [])[:4]) or None,
+            )
 
     def test_step(self, batch, batch_idx):
         self._shared_step(batch, "test")
