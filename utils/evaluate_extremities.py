@@ -13,9 +13,11 @@ from datamodules.soccerpitch import SoccerPitch
 def distance(point1, point2):
     """
     Computes euclidian distance between 2D points
-    :param point1
-    :param point2
-    :return: euclidian distance between point1 and point2
+    Args:
+        point1:
+        point2:
+    Returns:
+        Euclidian distance between point1 and point2
     """
     diff = np.array([point1["x"], point1["y"]]) - np.array(
         [point2["x"], point2["y"]]
@@ -24,12 +26,14 @@ def distance(point1, point2):
     return np.sqrt(sq_dist.sum())
 
 
-def mirror_labels(lines_dict):
+def mirror_labels(lines_dict: dict):
     """
-    Replace each line class key of the dictionary with its opposite element according to a central projection by the
-    soccer pitch center
-    :param lines_dict: dictionary whose keys will be mirrored
-    :return: Dictionary with mirrored keys and same values
+    Replace each line class key of the dictionary with its opposite element
+    according to a central projection by the soccer pitch center
+    Args:
+        lines_dict (dict): dictionary whose keys will be mirrored
+    Returns:
+        Dictionary with mirrored keys and same values
     """
     mirrored_dict = {}
     for line_class, value in lines_dict.items():
@@ -38,21 +42,23 @@ def mirror_labels(lines_dict):
 
 
 def evaluate_detection_prediction(
-    detected_lines, groundtruth_lines, threshold=2.0
+    detected_lines: dict, groundtruth_lines: dict, threshold=2.0
 ):
     """
-    Evaluates the prediction of extremities. The extremities associated to a class are unordered. The extremities of the
-    "Circle central" element is not well-defined for this task, thus this class is ignored.
+    Evaluates the prediction of extremities. The extremities associated to a class are unordered.
+    The extremities of the "Circle central" element is not well-defined for this task, thus this class is ignored.
     Computes confusion matrices for a level of precision specified by the threshold.
     A groundtruth extremity point is correctly classified if it lies at less than threshold pixels from the
     corresponding extremity point of the prediction of the same class.
-    Computes also the euclidian distance between each predicted extremity and its closest groundtruth extremity, when
-    both the groundtruth and the prediction contain the element class.
+    Computes also the euclidian distance between each predicted extremity and its closest groundtruth extremity,
+    when both the groundtruth and the prediction contain the element class.
 
-    :param detected_lines: dictionary of detected lines classes as keys and associated predicted extremities as values
-    :param groundtruth_lines: dictionary of annotated lines classes as keys and associated annotated points as values
-    :param threshold: distance in pixels that distinguishes good matches from bad ones
-    :return: confusion matrix, per class confusion matrix & per class localization errors
+    Args:
+        detected_lines (dict): dictionary of detected lines classes as keys and associated predicted extremities as values
+        groundtruth_lines (dict): dictionary of annotated lines classes as keys and associated annotated points as values
+        threshold (float): distance in pixels that distinguishes good matches from bad ones
+    Returns:
+        Confusion matrix, per class confusion matrix & per class localization errors
     """
     confusion_mat = np.zeros((2, 2), dtype=np.float32)
     per_class_confusion = {}
@@ -129,13 +135,15 @@ def evaluate_detection_prediction(
     return confusion_mat, per_class_confusion, errors_dict
 
 
-def scale_points(points_dict, s_width, s_height):
+def scale_points(points_dict: dict, s_width: int, s_height: int) -> dict:
     """
     Scale points by s_width and s_height factors
-    :param points_dict: dictionary of annotations/predictions with normalized point values
-    :param s_width: width scaling factor
-    :param s_height: height scaling factor
-    :return: dictionary with scaled points
+    Args:
+        points_dict (dict): dictionary of annotations/predictions with normalized point values
+        s_width (int): width scaling factor
+        s_height (int): height scaling factor
+    Returns:
+        dict: Dictionary with scaled points
     """
     line_dict = {}
     for line_class, points in points_dict.items():

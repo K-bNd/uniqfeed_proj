@@ -12,18 +12,20 @@ from utils.camera import Camera
 from utils.evaluate_extremities import distance, mirror_labels, scale_points
 
 
-def get_polylines(camera_annotation, width, height, sampling_factor=0.2):
+def get_polylines(
+    camera_annotation: dict, width: int, height: int, sampling_factor=0.2
+) -> dict:
     """
     Given a set of camera parameters, this function adapts the camera to the
     desired image resolution and then projects the 3D points belonging to the
     terrain model in order to give a dictionary associating the classes
     observed and the points projected in the image.
     Args:
-        camera_annotation: camera parameters in their json/dictionary format
-        width: image width for evaluation
-        height: image height for evaluation
+        camera_annotation (dict): camera parameters in their json/dictionary format
+        width (int): image width for evaluation
+        height (int): image height for evaluation
     Returns:
-        a dictionary with keys corresponding to a class observed in the image
+        A dictionary with keys corresponding to a class observed in the image
         (a line of the 3D model whose projection falls in the image) and values
         are then the list of 2D projected points.
     """

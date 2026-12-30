@@ -116,7 +116,8 @@ class Camera:
         """
         With a known calibration matrix, this method can be used in order to retrieve rotation and translation camera
         parameters.
-        :param point_matches: A list of pairs of 3D-2D point matches .
+        Args:
+            point_matches: A list of pairs of 3D-2D point matches .
         """
         target_pts = np.array([pt[0] for pt in point_matches])
         src_pts = np.array([pt[1] for pt in point_matches])
@@ -130,7 +131,8 @@ class Camera:
         """
         Once that there is a minimal set of initial camera parameters (calibration, rotation and position roughly known),
         this method can be used to refine the solution using a non-linear optimization procedure.
-        :param pointMatches:  A list of pairs of 3D-2D point matches .
+        Args:
+            pointMatches:  A list of pairs of 3D-2D point matches .
 
         """
         rvec, _ = cv.Rodrigues(self.rotation)
@@ -156,7 +158,8 @@ class Camera:
         Multiple View Geometry in computer vision, p225), then using the relation between the camera parameters and the
         same homography, we extract rough rotation and position estimates (Example 8.1 of Multiple View Geometry in
         computer vision, p196).
-        :param homography: The homography that captures the transformation between the 3D flat model of the soccer pitch
+        Args:
+            homography: The homography that captures the transformation between the 3D flat model of the soccer pitch
          and its image.
         """
         success, _ = self.estimate_calibration_matrix_from_plane_homography(
@@ -188,7 +191,8 @@ class Camera:
     def to_json_parameters(self):
         """
         Saves camera to a JSON serializable dictionary.
-        :return: The dictionary
+        Returns:
+            The dictionary
         """
         pan, tilt, roll = rotation_matrix_to_pan_tilt_roll(self.rotation)
         camera_dict = {
@@ -208,10 +212,11 @@ class Camera:
         }
         return camera_dict
 
-    def from_json_parameters(self, calib_json_object):
+    def from_json_parameters(self, calib_json_object) -> None:
         """
         Loads camera parameters from dictionary.
-        :param calib_json_object: the dictionary containing camera parameters.
+        Args:
+            calib_json_object (dict): the dictionary containing camera parameters.
         """
         self.principal_point = calib_json_object["principal_point"]
         self.image_width = 2 * self.principal_point[0]
@@ -275,11 +280,13 @@ class Camera:
             calib_json_object["thin_prism_distortion"], dtype="float"
         )
 
-    def distort(self, point):
+    def distort(self, point) -> np.ndarray:
         """
         Given a point in the normalized image plane, apply distortion
-        :param point: 2D point on the normalized image plane
-        :return: 2D distorted point
+        Args:
+            point: 2D point on the normalized image plane
+        Returns:
+            2D distorted point
         """
         numerator = 1
         denominator = 1
@@ -308,12 +315,16 @@ class Camera:
         )
         return np.array([xpp, ypp], dtype=np.float32)
 
-    def project_point(self, point3D, distort=True):
+    def project_point(
+        self, point3D: np.ndarray, distort: bool = True
+    ) -> np.ndarray:
         """
         Uses current camera parameters to predict where a 3D point is seen by the camera.
-        :param point3D: The 3D point in world coordinates.
-        :param distort: optional parameter to allow projection without distortion.
-        :return: The 2D coordinates of the imaged point
+        Args:
+            point3D: The 3D point in world coordinates.
+            distort: optional parameter to allow projection without distortion.
+        Returns:
+            The 2D coordinates of the imaged point
         """
         point = point3D - self.position
         rotated_point = self.rotation @ np.transpose(point)
@@ -328,10 +339,11 @@ class Camera:
         y = distorted_point[1] * self.yfocal_length + self.principal_point[1]
         return np.array([x, y, 1])
 
-    def scale_resolution(self, factor):
+    def scale_resolution(self, factor: int):
         """
         Adapts the internal parameters for image resolution changes
-        :param factor: scaling factor
+        Args:
+            factor (int): scaling factor
         """
         self.xfocal_length = self.xfocal_length * factor
         self.yfocal_length = self.yfocal_length * factor
@@ -349,12 +361,14 @@ class Camera:
             dtype="float",
         )
 
-    def draw_corners(self, image, color=(0, 255, 0)):
+    def draw_corners(self, image, color: tuple[int, int, int] = (0, 255, 0)):
         """
         Draw the corners of a standard soccer pitch in the image.
-        :param image: cv image
-        :param color
-        :return: the image mat modified.
+        Args:
+            image: cv image
+            color (tuple[int, int, int]): rgb color
+        Returns:
+            The image mat modified.
         """
         field = SoccerPitch()
         for pt3D in field.point_dict.values():
@@ -371,12 +385,14 @@ class Camera:
                 )
         return image
 
-    def draw_pitch(self, image, color=(0, 255, 0)):
+    def draw_pitch(self, image, color: tuple[int, int, int] = (0, 255, 0)):
         """
         Draws all the lines of the pitch on the image.
-        :param image
-        :param color
-        :return: modified image
+        Args:
+            Image
+            color (tuple[int, int, int])
+        Returns:
+            Modified image
         """
         field = SoccerPitch()
 
@@ -402,13 +418,14 @@ class Camera:
                 prev_point = projected
         return image
 
-    def draw_colorful_pitch(self, image, palette):
+    def draw_colorful_pitch(self, image, palette: dict):
         """
         Draws all the lines of the pitch on the image, each line color is specified by the palette argument.
-
-        :param image:
-        :param palette: dictionary associating line classes names with their BGR color.
-        :return: modified image
+        Args:
+            image:
+            palette: dictionary associating line classes names with their BGR color.
+        Returns:
+            modified image
         """
         field = SoccerPitch()
 
@@ -438,13 +455,16 @@ class Camera:
                 prev_point = projected
         return image
 
-    def estimate_calibration_matrix_from_plane_homography(self, homography):
+    def estimate_calibration_matrix_from_plane_homography(
+        self, homography: np.ndarray
+    ):
         """
         This method initializes the calibration matrix from the homography between the world plane of the pitch
         and the image. It is based on the extraction of the calibration matrix from the homography (Algorithm 8.2 of
         Multiple View Geometry in computer vision, p225). The extraction is sensitive to noise, which is why we keep the
         principal point in the middle of the image rather than using the one extracted by this method.
-        :param homography: homography between the world plane of the pitch and the image
+        Args:
+            homography (np.ndarray): homography between the world plane of the pitch and the image
         """
         H = np.reshape(homography, (9,))
         A = np.zeros((5, 6))
