@@ -120,6 +120,8 @@ class BasicCalibration(L.LightningModule):
             f"{stage}/loss",
             loss,
             prog_bar=True,
+            on_step=stage == "train",
+            on_epoch=True,
             batch_size=len(logits),
             sync_dist=stage != "train",
         )
