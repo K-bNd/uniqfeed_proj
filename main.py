@@ -110,6 +110,7 @@ if __name__ == "__main__":
     parser.add_argument("--fast_dev_run", action="store_true")
     parser.add_argument("--no_wandb", action="store_true")
     parser.add_argument("--no_pretrained", action="store_true")
+    parser.add_argument("--no_compile", action="store_true")
 
     # Parse the user inputs and defaults (returns a argparse.Namespace)
     args = parser.parse_args()
@@ -135,6 +136,8 @@ if __name__ == "__main__":
         case _:
             raise NotImplementedError()
 
+    if config.use_compile and not args.no_compile and not args.fast_dev_run:
+        model = torch.compile(model)
     task.select_model(model)
     config_dict = config.model_dump()
     config_dict["model_name"] = args.model
@@ -144,34 +147,46 @@ if __name__ == "__main__":
         wandb_logger.experiment.config.update(config_dict)
         wandb_logger.watch(model)
     checkpoint_callback = ModelCheckpoint(
-        filename="{epoch}-val_loss{val/loss:.2f}-val_l2{val/l2:.2f}",
-        monitor="val/loss",
-        mode="min",
+        filename="{epoch}-val_pcks5{val/pcks-5.0:.3f}-val_l2{val/l2:.2f}",
+        monitor="val/pcks-5.0",
+        mode="max",
         save_top_k=5,
+        save_last=True,
     )
     callbacks: list[Callback] = [
         checkpoint_callback,
     ]
     if wandb_logger is not None:
-        callbacks.insert(0, LearningRateMonitor("epoch"))
+        callbacks.insert(0, LearningRateMonitor("step"))
     if config.early_stopping:
         callbacks.append(
             EarlyStopping("val/loss", patience=config.early_stopping_patience)
         )
+
+    precision = config.precision
+    if not torch.cuda.is_available():
+        precision = "32-true"
+    elif precision == "bf16-mixed" and not torch.cuda.is_bf16_supported():
+        precision = "16-mixed"
 
     # these steps are necessary to get the dataloader info for logging purposes
     datamodule.prepare_data()
     datamodule.setup("fit")
     trainer = L.Trainer(
         max_epochs=config.epochs,
+        precision=precision,
         logger=wandb_logger if wandb_logger is not None else False,
         callbacks=callbacks,
-        log_every_n_steps=max(1, len(datamodule.train_dataloader())),
+        log_every_n_steps=min(50, max(1, len(datamodule.train_dataloader()))),
         gradient_clip_val=config.gradient_clip_val,
         fast_dev_run=args.fast_dev_run,
     )
     trainer.fit(model=task, datamodule=datamodule)
-    trainer.test(task, datamodule=datamodule)
+    trainer.test(
+        task,
+        datamodule=datamodule,
+        ckpt_path=None if args.fast_dev_run else "best",
+    )
 
     if args.upload_model:
         repo_id = f"{args.hf_username}/{args.model}_{args.dataset}"
