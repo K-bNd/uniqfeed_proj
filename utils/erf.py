@@ -5,9 +5,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-
-def _unwrap_compiled(model: torch.nn.Module) -> torch.nn.Module:
-    return getattr(model, "_orig_mod", model)
+from utils.runtime import unwrap_compiled
 
 
 def _energy_area_fraction(erf: np.ndarray, target_fraction: float) -> float:
@@ -32,7 +30,7 @@ def compute_pyramid_erf(
     Expects a model exposing ``backbone``, ``stage_indices``, and
     ``_pad_to_multiple`` (e.g. ``TimmHeatmap``).
     """
-    raw = _unwrap_compiled(model)
+    raw = unwrap_compiled(model)
     if not (
         hasattr(raw, "backbone")
         and hasattr(raw, "stage_indices")

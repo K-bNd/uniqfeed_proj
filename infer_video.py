@@ -16,15 +16,13 @@ from datamodules.soccerpitch import (
     SOCCERNET_MEAN,
     SOCCERNET_STD,
 )
-from main import get_config, pick_model
-
-
-def _strip_compile_prefix(state_dict: dict) -> dict:
-    """Remove torch.compile '_orig_mod.' prefixes from checkpoint keys."""
-    return {
-        k.replace("._orig_mod.", ".").removeprefix("_orig_mod."): v
-        for k, v in state_dict.items()
-    }
+from utils.heatmaps import extract_peaks, logits_to_probs
+from utils.runtime import (
+    build_model,
+    load_checkpoint_into_model,
+    load_config,
+    resolve_amp_dtype,
+)
 
 
 def _iter_video_frames(
@@ -126,7 +124,6 @@ def _draw_points(
 ) -> int:
     """Draw predicted peaks (red X) and optional GT points (green circles)."""
     h, w = frame.shape[:2]
-    hm_h, hm_w = probs.shape[-2:]
 
     if ann is not None:
         for name, pts in ann.items():
@@ -137,15 +134,16 @@ def _draw_points(
                 gy = round(p["y"] * h)
                 cv2.circle(frame, (gx, gy), 3, (0, 255, 0), -1, cv2.LINE_AA)
 
-    conf_all, idx_all = probs.flatten(1).max(dim=-1)
+    pred_norm, conf_t = extract_peaks(probs.unsqueeze(0))
+    pred_norm = pred_norm[0]
+    conf_all = conf_t[0]
     n_pred = 0
+    sx, sy = w - 1, h - 1
     for c in range(probs.shape[0]):
-        conf = float(conf_all[c].item())
-        if conf <= conf_threshold:
+        if float(conf_all[c].item()) <= conf_threshold:
             continue
-        idx = int(idx_all[c].item())
-        px = round(((idx % hm_w) / hm_w) * w)
-        py = round(((idx // hm_w) / hm_h) * h)
+        px = round(float(pred_norm[c, 0].item()) * sx)
+        py = round(float(pred_norm[c, 1].item()) * sy)
         cv2.drawMarker(
             frame,
             (px, py),
@@ -226,28 +224,9 @@ def _draw_hud(
 
 
 def _load_model(args, config: CalibrationTrainConfig, device: torch.device):
-    out_ch = config.num_keypoints + int(config.background)
-    model = pick_model(
-        args.model,
-        config.in_channels,
-        out_ch,
-        config.image_width,
-        config.image_height,
-        pretrained=False,
-        backbone=config.backbone if args.model == "timm" else None,
-        head_channels=config.head_channels,
-        output_stride=config.output_stride,
-        pad_multiple=config.pad_multiple,
-    )
+    model = build_model(args.model, config, pretrained=False)
     if args.ckpt:
-        ckpt = torch.load(args.ckpt, map_location="cpu", weights_only=False)
-        sd = _strip_compile_prefix(ckpt.get("state_dict", ckpt))
-        model_sd = {
-            k.removeprefix("model."): v
-            for k, v in sd.items()
-            if k.startswith("model.")
-        }
-        model.load_state_dict(model_sd or sd, strict=True)
+        load_checkpoint_into_model(model, args.ckpt)
     model.to(device).eval()
     return model
 
@@ -293,7 +272,7 @@ def main() -> None:
             print(f"{n:4d} frames | {k}")
         return
 
-    config = get_config(args.model, args.dataset, config_path=args.config)
+    config = load_config(args.dataset, config_path=args.config)
     assert isinstance(config, CalibrationTrainConfig)
     if args.backbone:
         config.backbone = args.backbone
@@ -304,21 +283,7 @@ def main() -> None:
     )
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    if args.precision == "auto":
-        if device.type == "cuda":
-            amp_dtype = (
-                torch.bfloat16
-                if torch.cuda.is_bf16_supported()
-                else torch.float16
-            )
-        else:
-            amp_dtype = None
-    elif args.precision == "bf16":
-        amp_dtype = torch.bfloat16
-    elif args.precision == "fp16":
-        amp_dtype = torch.float16
-    else:
-        amp_dtype = None
+    amp_dtype = resolve_amp_dtype(args.precision, device)
 
     model = _load_model(args, config, device)
     mean_t = torch.tensor(SOCCERNET_MEAN, device=device).view(3, 1, 1)
@@ -371,13 +336,9 @@ def main() -> None:
                     enabled=amp_dtype is not None,
                 ):
                     logits = model(inp)
-                logits_f = logits.float()
-                if config.background:
-                    probs = logits_f.softmax(dim=1)[
-                        0, : config.num_keypoints
-                    ]
-                else:
-                    probs = logits_f.sigmoid()[0]
+                probs = logits_to_probs(
+                    logits, config.background, config.num_keypoints
+                )[0]
                 _sync_if_cuda(device)
                 dt_ms = (time.perf_counter() - t0) * 1000.0
 

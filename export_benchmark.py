@@ -10,14 +10,12 @@ import numpy as np
 import torch
 
 from configs import CalibrationTrainConfig
-from main import get_config, pick_model
-
-
-def _strip_compile_prefix(state_dict: dict) -> dict:
-    return {
-        k.replace("._orig_mod.", ".").removeprefix("_orig_mod."): v
-        for k, v in state_dict.items()
-    }
+from utils.runtime import (
+    build_model,
+    load_checkpoint_into_model,
+    load_config,
+    resolve_amp_dtype,
+)
 
 
 def _stats(latencies_ms: list[float]) -> dict[str, float]:
@@ -42,28 +40,9 @@ def _print_row(name: str, s: dict[str, float]) -> None:
 
 
 def _load_model(args, config: CalibrationTrainConfig, device: torch.device):
-    out_ch = config.num_keypoints + int(config.background)
-    model = pick_model(
-        args.model,
-        config.in_channels,
-        out_ch,
-        config.image_width,
-        config.image_height,
-        pretrained=False,
-        backbone=config.backbone if args.model == "timm" else None,
-        head_channels=config.head_channels,
-        output_stride=config.output_stride,
-        pad_multiple=config.pad_multiple,
-    )
+    model = build_model(args.model, config, pretrained=False)
     if args.ckpt:
-        ckpt = torch.load(args.ckpt, map_location="cpu", weights_only=False)
-        sd = _strip_compile_prefix(ckpt.get("state_dict", ckpt))
-        model_sd = {
-            k.removeprefix("model."): v
-            for k, v in sd.items()
-            if k.startswith("model.")
-        }
-        model.load_state_dict(model_sd or sd, strict=True)
+        load_checkpoint_into_model(model, args.ckpt)
     return model.to(device).eval()
 
 
@@ -199,7 +178,7 @@ def main() -> None:
     parser.add_argument("--fp32_trt", action="store_true")
     args = parser.parse_args()
 
-    config = get_config(args.model, args.dataset, config_path=args.config)
+    config = load_config(args.dataset, config_path=args.config)
     assert isinstance(config, CalibrationTrainConfig)
     if args.backbone:
         config.backbone = args.backbone
@@ -224,11 +203,7 @@ def main() -> None:
     _print_row("PyTorch fp32", pt_fp32)
 
     if device.type == "cuda":
-        amp = (
-            torch.bfloat16
-            if torch.cuda.is_bf16_supported()
-            else torch.float16
-        )
+        amp = resolve_amp_dtype("auto", device)
         _, pt_amp = benchmark_pytorch(
             model, sample, args.warmup, args.iters, amp_dtype=amp
         )
