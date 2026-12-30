@@ -1,12 +1,15 @@
 import numpy as np
 
-from datamodules.soccerpitch import SoccerPitch
+from datamodules.soccerpitch import IGNORED_CLASSES, SoccerPitch
 from utils.camera import Camera
 from utils.evaluate_extremities import distance
 
 
 def get_polylines(
-    camera_annotation: dict, width: int, height: int, sampling_factor=0.2
+    camera_annotation: dict,
+    width: int,
+    height: int,
+    sampling_factor: float = 0.2,
 ) -> dict:
     """Project 3D pitch elements into 2D image polylines.
 
@@ -95,7 +98,9 @@ def get_polylines(
     return projections
 
 
-def distance_to_polyline(point, polyline):
+def distance_to_polyline(
+    point: dict[str, float], polyline: list[dict[str, float]]
+) -> float:
     """Compute Euclidean distance between a 2D point and a polyline.
 
     Args:
@@ -139,10 +144,14 @@ def distance_to_polyline(point, polyline):
                 segment_distance = np.min([d1, d2])
 
             dist_to_segments.append(segment_distance)
-        return np.min(dist_to_segments)
+        return float(np.min(dist_to_segments))
 
 
-def evaluate_camera_prediction(projected_lines, groundtruth_lines, threshold):
+def evaluate_camera_prediction(
+    projected_lines: dict,
+    groundtruth_lines: dict,
+    threshold: float,
+) -> tuple[np.ndarray, dict[str, np.ndarray], dict[str, list[float]]]:
     """Compute confusion matrices for a pixel precision threshold.
 
     A groundtruth line is correctly classified if it lies within ``threshold``
@@ -160,8 +169,8 @@ def evaluate_camera_prediction(projected_lines, groundtruth_lines, threshold):
     global_confusion_mat = np.zeros((2, 2), dtype=np.float32)
     per_class_confusion = {}
     dict_errors = {}
-    detected_classes = set(projected_lines.keys())
-    groundtruth_classes = set(groundtruth_lines.keys())
+    detected_classes = set(projected_lines.keys()) - IGNORED_CLASSES
+    groundtruth_classes = set(groundtruth_lines.keys()) - IGNORED_CLASSES
 
     false_positives_classes = detected_classes - groundtruth_classes
     for false_positive_class in false_positives_classes:

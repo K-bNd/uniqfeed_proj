@@ -1,9 +1,9 @@
 import numpy as np
 
-from datamodules.soccerpitch import SYMETRIC_CLASSES
+from datamodules.soccerpitch import IGNORED_CLASSES, SYMETRIC_CLASSES
 
 
-def distance(point1, point2):
+def distance(point1: dict[str, float], point2: dict[str, float]) -> float:
     """Compute Euclidean distance between two 2D points.
 
     Args:
@@ -17,10 +17,10 @@ def distance(point1, point2):
         [point2["x"], point2["y"]]
     )
     sq_dist = np.square(diff)
-    return np.sqrt(sq_dist.sum())
+    return float(np.sqrt(sq_dist.sum()))
 
 
-def mirror_labels(lines_dict: dict):
+def mirror_labels(lines_dict: dict) -> dict:
     """Replace each line class key with its centrally symmetric opposite.
 
     Args:
@@ -36,8 +36,10 @@ def mirror_labels(lines_dict: dict):
 
 
 def evaluate_detection_prediction(
-    detected_lines: dict, groundtruth_lines: dict, threshold=2.0
-):
+    detected_lines: dict,
+    groundtruth_lines: dict,
+    threshold: float = 2.0,
+) -> tuple[np.ndarray, dict[str, np.ndarray], dict[str, list[float]]]:
     """Evaluate predicted line extremities (unordered per class).
 
     "Circle central" has no well-defined extremities and is ignored. A GT
@@ -61,6 +63,8 @@ def evaluate_detection_prediction(
 
     groundtruth_classes.discard("Circle central")
     detected_classes.discard("Circle central")
+    groundtruth_classes -= IGNORED_CLASSES
+    detected_classes -= IGNORED_CLASSES
 
     false_positives_classes = detected_classes - groundtruth_classes
     for false_positive_class in false_positives_classes:

@@ -11,7 +11,7 @@ import torch
 from torchmetrics import Metric
 
 from utils.evaluate_camera import evaluate_camera_prediction, get_polylines
-from utils.evaluate_extremities import mirror_labels
+from utils.evaluate_extremities import mirror_labels, scale_points
 
 
 class KeypointL2Metric(Metric):
@@ -143,11 +143,13 @@ class CameraEvaluator:
         threshold: float = 5.0,
         img_size: tuple[int, int] = (960, 540),
         sampling_factor: float = 0.9,
+        normalized_annots: bool = True,
     ) -> None:
         self.pred2cam = pred2cam
         self.threshold = threshold
         self.img_size = img_size
         self.sampling_factor = sampling_factor
+        self.normalized_annots = normalized_annots
 
     def __call__(
         self, item: tuple[np.ndarray, dict[str, Any], str]
@@ -160,6 +162,8 @@ class CameraEvaluator:
         if cam is None:
             return None
 
+        if self.normalized_annots:
+            annot = scale_points(annot, self.img_size[0], self.img_size[1])
         img_prediction = get_polylines(
             cam,
             self.img_size[0],
@@ -205,6 +209,7 @@ class EvalAIMetric(Metric):
         img_size: tuple[int, int] = (960, 540),
         max_workers: int = 16,
         sampling_factor: float = 0.9,
+        normalized_annots: bool = True,
         **kwargs: Any,
     ) -> None:
         kwargs.setdefault("dist_sync_on_step", False)
@@ -218,6 +223,7 @@ class EvalAIMetric(Metric):
             threshold=threshold,
             img_size=img_size,
             sampling_factor=sampling_factor,
+            normalized_annots=normalized_annots,
         )
         self._executor: cf.ProcessPoolExecutor | None = None
 
