@@ -98,9 +98,23 @@ class BasicCalibration(L.LightningModule):
                 f"target {tuple(target.shape)}"
             )
 
-        per_channel = (probs - target).square().mean(dim=(-2, -1))
+        sq_err = (probs - target).square()
+        if self.config.pos_weight > 1.0:
+            fg_target = target[:, : points.shape[1]]
+            pixel_w = torch.ones_like(target)
+            pixel_w[:, : points.shape[1]] = (
+                1.0 + (self.config.pos_weight - 1.0) * fg_target
+            )
+            per_channel = (sq_err * pixel_w).sum(dim=(-2, -1)) / pixel_w.sum(
+                dim=(-2, -1)
+            )
+        else:
+            per_channel = sq_err.mean(dim=(-2, -1))
+
         weights = channel_mask.float()
         loss = (per_channel * weights).sum() / weights.sum().clamp(min=1.0)
+        # TODO: integrate EvalAIMetric once a pred2cam solver is implemented
+        # TODO: add temporal smoothing / optical-flow propagation for video
 
         self.log(
             f"{stage}/loss",
