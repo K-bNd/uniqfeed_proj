@@ -29,7 +29,10 @@ class TrainConfig(BaseModel):
     gradient_clip_val: float = 1.0
     precision: str = "bf16-mixed"
     use_compile: bool = False
+    use_ema: bool = True
+    ema_decay: float = 0.999
     use_bce: bool = False
+    # TODO: head-only warmup epochs before unfreezing the backbone
 
 
 class CalibrationTrainConfig(TrainConfig):
@@ -39,3 +42,5 @@ class CalibrationTrainConfig(TrainConfig):
     background: bool = True  # points: softmax. lines: False, sigmoid
     conf_threshold: float = 0.1  # tune on valid
     dist_threshold: float = 5.0  # input-image pixels
+    pos_weight: float = 1.0  # >1 upweights positive heatmap pixels
+    # TODO: try Adaptive Wing Loss or focal/KL loss for sparse heatmaps
