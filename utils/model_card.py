@@ -9,7 +9,6 @@ _METRIC_LABELS: dict[str, str] = {
     # Legacy / generic keys
     "test/loss": "Loss",
     "test/acc": "Accuracy",
-    "test/top5": "Top-5 Accuracy",
     "test/iou": "Mean IoU",
     # KeypointL2Metric
     "test/l2": "Keypoint L2 Error (px)",
@@ -72,7 +71,7 @@ def create_model_card(
     wandb_url: str | None = None,
     calibration_threshold_px: float | None = None,
 ) -> ModelCard:
-    """Build a HuggingFace ModelCard from training and calibration evaluation results.
+    """Build a HuggingFace ModelCard from calibration evaluation results.
 
     Args:
         model_name: Short model identifier (e.g. "hrnetv2_w48_sportlight").
@@ -80,9 +79,9 @@ def create_model_card(
         pipeline_tag: HuggingFace pipeline tag (e.g. "keypoint-detection").
         config: Pydantic TrainConfig used for the run.
         test_metrics: Dict of logged metric names to scalar values (e.g. from
-            ``KeypointL2Metric.compute_summary()`` / ``EvalAIMetric.compute_summary()``).
+            ``KeypointL2Metric`` or ``EvalAIMetric`` ``compute_summary()``).
         wandb_url: Optional WandB run URL for linking to training logs.
-        calibration_threshold_px: Optional reprojection threshold used by EvalAIMetric.
+        calibration_threshold_px: Optional reprojection threshold in pixels.
 
     Returns:
         ModelCard ready to push to the HuggingFace Hub.
@@ -194,7 +193,8 @@ def create_model_card(
     results_section = "\n\n".join(sections)
 
     wandb_section = (
-        f"## Training Logs\n\nFull training curves available on [WandB]({wandb_url})."
+        f"## Training Logs\n\n"
+        f"Full training curves available on [WandB]({wandb_url})."
         if wandb_url
         else ""
     )
@@ -205,7 +205,7 @@ def create_model_card(
 
 # {model_name} trained on {dataset}
 
-This model was trained using the [cv_101](https://github.com/K-bNd/cv_101) deep learning framework.
+Trained with the [cv_101](https://github.com/K-bNd/cv_101) framework.
 
 - **Task:** {pipeline_tag}
 - **Architecture:** {model_name}

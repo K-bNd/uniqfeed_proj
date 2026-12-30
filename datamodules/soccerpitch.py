@@ -1,5 +1,3 @@
-from typing import ClassVar
-
 import numpy as np
 
 # taken from sn-calibration/resources
@@ -152,8 +150,8 @@ class SoccerPitch:
         """
         Initialize 3D coordinates of all elements of the soccer pitch.
         Args:
-            pitch_length: According to FIFA rules, length belong to [90,120] meters
-            pitch_width: According to FIFA rules, length belong to [45,90] meters
+            pitch_length: FIFA rules allow length in [90, 120] meters.
+            pitch_width: FIFA rules allow width in [45, 90] meters.
         """
         self.PITCH_LENGTH = pitch_length
         self.PITCH_WIDTH = pitch_width
@@ -749,10 +747,10 @@ class SoccerPitch:
 
     def sample_field_points(self, dist=0.1, dist_circles=0.2):
         """
-        Samples each pitch element every dist meters, returns a dictionary associating the class of the element with a list of points sampled along this element.
-        :param dist: the distance in meters between each point sampled
-        :param dist_circles: the distance in meters between each point sampled on circles
-        :return:  a dictionary associating the class of the element with a list of points sampled along this element.
+        Sample each pitch element every `dist` meters.
+        :param dist: distance in meters between sampled points on lines.
+        :param dist_circles: distance in meters between points on circles.
+        :return: dict mapping element class to list of sampled 3D points.
         """
         polylines = {}
         center = self.point_dict["CENTER_MARK"]
@@ -880,7 +878,7 @@ class SoccerPitch:
 
     def get_2d_homogeneous_line(self, line_name):
         """
-        For lines belonging to the pitch lawn plane returns its 2D homogenous equation coefficients
+        For lines in the pitch lawn plane, return 2D homogeneous line coeffs.
         :param line_name
         :return: an array containing the three coefficients of the line
         """

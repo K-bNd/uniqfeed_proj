@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import concurrent.futures as cf
+import contextlib
 from collections import defaultdict
 from collections.abc import Callable
 from typing import Any
@@ -14,7 +15,7 @@ from utils.evaluate_extremities import mirror_labels
 
 
 class KeypointL2Metric(Metric):
-    """TorchMetrics port of Sportlight's L2metric with PCK, precision, and recall."""
+    """TorchMetrics port of Sportlight's L2metric (PCK, precision, recall)."""
 
     is_differentiable = False
     higher_is_better = False
@@ -73,7 +74,8 @@ class KeypointL2Metric(Metric):
 
         Args:
             preds: Tensor of shape ``(B, K, 3)`` with ``(x, y, conf)``.
-            targets: Tensor of shape ``(B, K, 3)`` or flat ``(B, K * 3)`` with ``-1`` for missing x.
+            targets: Shape ``(B, K, 3)`` or flat ``(B, K * 3)``; ``-1`` x for
+                missing points.
         """
         kpts = targets.reshape(-1, self.num_keypoints, 3).to(
             device=preds.device, dtype=preds.dtype
@@ -190,7 +192,7 @@ class CameraEvaluator:
 
 
 class EvalAIMetric(Metric):
-    """TorchMetrics port of Sportlight's EvalAImetric (completeness * accuracy)."""
+    """TorchMetrics port of Sportlight's EvalAImetric (CR * accuracy)."""
 
     is_differentiable = False
     higher_is_better = True
@@ -283,10 +285,8 @@ class EvalAIMetric(Metric):
             self._executor = None
 
     def __del__(self) -> None:
-        try:
+        with contextlib.suppress(RuntimeError, OSError):
             self.close()
-        except Exception:
-            pass
 
     def reset(self) -> None:
         super().reset()
