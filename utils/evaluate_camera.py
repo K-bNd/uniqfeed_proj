@@ -8,21 +8,17 @@ from utils.evaluate_extremities import distance
 def get_polylines(
     camera_annotation: dict, width: int, height: int, sampling_factor=0.2
 ) -> dict:
-    """
-    Given a set of camera parameters, this function adapts the camera to the
-    desired image resolution and then projects the 3D points belonging to the
-    terrain model in order to give a dictionary associating the classes
-    observed and the points projected in the image.
-    Args:
-        camera_annotation (dict): camera parameters in JSON/dict format
-        width (int): image width for evaluation
-        height (int): image height for evaluation
-    Returns:
-        A dictionary with keys corresponding to a class observed in the image
-        (a line of the 3D model whose projection falls in the image) and values
-        are then the list of 2D projected points.
-    """
+    """Project 3D pitch elements into 2D image polylines.
 
+    Args:
+        camera_annotation: Camera parameters in JSON/dict format.
+        width: Image width for evaluation.
+        height: Image height for evaluation.
+        sampling_factor: Distance in meters between sampled pitch points.
+
+    Returns:
+        Dictionary mapping observed line classes to lists of 2D points.
+    """
     cam = Camera(width, height)
     cam.from_json_parameters(camera_annotation)
     field = SoccerPitch()
@@ -100,13 +96,14 @@ def get_polylines(
 
 
 def distance_to_polyline(point, polyline):
-    """
-    Computes euclidian distance between a point and a polyline.
+    """Compute Euclidean distance between a 2D point and a polyline.
+
     Args:
-        point: 2D point
-        polyline: a list of 2D point
+        point: 2D point dict with ``x`` and ``y`` keys.
+        polyline: List of 2D point dicts.
+
     Returns:
-        the distance value
+        Minimum distance from the point to the polyline.
     """
     if 0 < len(polyline) < 2:
         dist = distance(point, polyline[0])
@@ -146,19 +143,19 @@ def distance_to_polyline(point, polyline):
 
 
 def evaluate_camera_prediction(projected_lines, groundtruth_lines, threshold):
-    """
-    Compute confusion matrices for a pixel precision threshold.
+    """Compute confusion matrices for a pixel precision threshold.
 
-    A groundtruth line is correctly classified if it lies within `threshold`
+    A groundtruth line is correctly classified if it lies within ``threshold``
     pixels of a predicted line of the same class. Also computes per-class
     reprojection errors (L2 distance from each GT point to the projected line).
 
     Args:
-        projected_lines: dict mapping line class to projected points.
-        groundtruth_lines: dict mapping line class to annotated points.
-        threshold: pixel distance distinguishing good matches from bad ones.
+        projected_lines: Dict mapping line class to projected points.
+        groundtruth_lines: Dict mapping line class to annotated points.
+        threshold: Pixel distance distinguishing good matches from bad ones.
+
     Returns:
-        confusion matrix, per-class confusion matrix, per-class reproj errors.
+        Tuple of ``(confusion_mat, per_class_confusion, dict_errors)``.
     """
     global_confusion_mat = np.zeros((2, 2), dtype=np.float32)
     per_class_confusion = {}

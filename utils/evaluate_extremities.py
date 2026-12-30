@@ -4,13 +4,14 @@ from datamodules.soccerpitch import SYMETRIC_CLASSES
 
 
 def distance(point1, point2):
-    """
-    Computes euclidian distance between 2D points
+    """Compute Euclidean distance between two 2D points.
+
     Args:
-        point1:
-        point2:
+        point1: First 2D point dict with ``x`` and ``y`` keys.
+        point2: Second 2D point dict with ``x`` and ``y`` keys.
+
     Returns:
-        Euclidian distance between point1 and point2
+        Euclidean distance between ``point1`` and ``point2``.
     """
     diff = np.array([point1["x"], point1["y"]]) - np.array(
         [point2["x"], point2["y"]]
@@ -20,13 +21,13 @@ def distance(point1, point2):
 
 
 def mirror_labels(lines_dict: dict):
-    """
-    Replace each line class key of the dictionary with its opposite element
-    according to a central projection by the soccer pitch center
+    """Replace each line class key with its centrally symmetric opposite.
+
     Args:
-        lines_dict (dict): dictionary whose keys will be mirrored
+        lines_dict: Dictionary whose line-class keys will be mirrored.
+
     Returns:
-        Dictionary with mirrored keys and same values
+        Dictionary with mirrored keys and unchanged values.
     """
     mirrored_dict = {}
     for line_class, value in lines_dict.items():
@@ -37,20 +38,20 @@ def mirror_labels(lines_dict: dict):
 def evaluate_detection_prediction(
     detected_lines: dict, groundtruth_lines: dict, threshold=2.0
 ):
-    """
-    Evaluate predicted line extremities (unordered per class).
+    """Evaluate predicted line extremities (unordered per class).
 
     "Circle central" has no well-defined extremities and is ignored. A GT
-    extremity is correct if within `threshold` pixels of the matching
+    extremity is correct if within ``threshold`` pixels of the matching
     predicted extremity. Also computes Euclidean distances when both GT and
     prediction contain the class.
 
     Args:
-        detected_lines (dict): detected line classes -> predicted extremities.
-        groundtruth_lines (dict): annotated line classes -> annotated points.
-        threshold (float): pixel distance threshold for good matches.
+        detected_lines: Detected line classes mapped to predicted extremities.
+        groundtruth_lines: Annotated line classes mapped to annotated points.
+        threshold: Pixel distance threshold for good matches.
+
     Returns:
-        confusion matrix, per-class confusion matrix, per-class errors dict.
+        Tuple of ``(confusion_mat, per_class_confusion, errors_dict)``.
     """
     confusion_mat = np.zeros((2, 2), dtype=np.float32)
     per_class_confusion = {}
@@ -128,14 +129,15 @@ def evaluate_detection_prediction(
 
 
 def scale_points(points_dict: dict, s_width: int, s_height: int) -> dict:
-    """
-    Scale points by s_width and s_height factors
+    """Scale normalized point dictionaries to pixel coordinates.
+
     Args:
-        points_dict (dict): annotations/predictions with normalized coords.
-        s_width (int): width scaling factor
-        s_height (int): height scaling factor
+        points_dict: Annotations/predictions with normalized coordinates.
+        s_width: Target image width.
+        s_height: Target image height.
+
     Returns:
-        dict: Dictionary with scaled points
+        Dictionary with pixel-scaled points.
     """
     line_dict = {}
     for line_class, points in points_dict.items():

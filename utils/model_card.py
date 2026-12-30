@@ -80,6 +80,10 @@ def create_model_card(
         config: Pydantic TrainConfig used for the run.
         test_metrics: Dict of logged metric names to scalar values (e.g. from
             ``KeypointL2Metric`` or ``EvalAIMetric`` ``compute_summary()``).
+        val_metrics: Optional dict of validation metrics from the best
+            checkpoint.
+        erf_metrics: Optional dict of Effective Receptive Field summary
+            metrics per pyramid stride.
         wandb_url: Optional WandB run URL for linking to training logs.
         calibration_threshold_px: Optional reprojection threshold in pixels.
 

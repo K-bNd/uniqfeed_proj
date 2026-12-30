@@ -5,14 +5,15 @@ from datamodules.soccerpitch import SoccerPitch
 
 
 def pan_tilt_roll_to_orientation(pan, tilt, roll):
-    """
-    Conversion from euler angles to orientation matrix.
+    """Convert Euler angles to an orientation matrix.
+
     Args:
-        pan:
-        tilt:
-        roll:
+        pan: Pan angle in radians.
+        tilt: Tilt angle in radians.
+        roll: Roll angle in radians.
+
     Returns:
-        orientation matrix
+        Rotation orientation matrix.
     """
     Rpan = np.array(
         [
@@ -40,14 +41,16 @@ def pan_tilt_roll_to_orientation(pan, tilt, roll):
 
 
 def rotation_matrix_to_pan_tilt_roll(rotation: np.ndarray):
-    """
-    Decomposes the rotation matrix into pan, tilt and roll angles.
-    There are two solutions, but as we know that cameramen
-    try to minimize roll, we take the solution with the smallest roll.
+    """Decompose the rotation matrix into pan, tilt, and roll angles.
+
+    There are two solutions; since cameramen minimize roll, the solution with
+    the smallest absolute roll is returned.
+
     Args:
-        rotation: rotation matrix
+        rotation: Rotation matrix.
+
     Returns:
-        pan, tilt and roll in radians
+        Tuple of ``(pan, tilt, roll)`` in radians.
     """
     orientation = np.transpose(rotation)
     first_tilt = np.arccos(orientation[2, 2])
@@ -79,17 +82,17 @@ def rotation_matrix_to_pan_tilt_roll(rotation: np.ndarray):
 
 
 def unproject_image_point(homography, point2D):
-    """
-    Given the homography from the world plane of the pitch and the image and
-    a point localized on the pitch plane in the image,
-    returns the coordinates of the point in the 3D pitch plane.
-    **Only works for correspondences on the pitch (Z = 0).**
+    """Unproject a 2D image point onto the pitch plane (Z = 0).
+
+    Only works for correspondences lying on the pitch plane (Z = 0).
+
     Args:
-        homography: the homography
-        point2D: the image point whose relative coordinates on the world plane of the pitch are to be found
+        homography: Homography from the world pitch plane to the image.
+        point2D: Image point in homogeneous coordinates.
+
     Returns:
-        A 2D point on the world pitch plane in homogenous coordinates (X,Y,1) with X and Y being the world coordinates of the point.
-    """  # noqa: E501
+        2D point on the world pitch plane in homogeneous coordinates (X, Y, 1).
+    """
     hinv = np.linalg.inv(homography)
     pitchpoint = hinv @ point2D
     pitchpoint = pitchpoint / pitchpoint[2]
@@ -97,6 +100,8 @@ def unproject_image_point(homography, point2D):
 
 
 class Camera:
+    """Pinhole camera model with radial, tangential, and prism distortion."""
+
     def __init__(self, iwidth=960, iheight=540):
         self.position = np.zeros(3)
         self.rotation = np.eye(3)
@@ -111,11 +116,11 @@ class Camera:
         self.principal_point = (self.image_width / 2, self.image_height / 2)
 
     def solve_pnp(self, point_matches) -> bool:
-        """
-        With a known calibration matrix, retrieve rotation and translation
-        camera parameters.
+        """Retrieve rotation and translation from 3D-2D point matches.
+
         Args:
             point_matches: A list of pairs of 3D-2D point matches.
+
         Returns:
             True if solvePnPRansac succeeded, False otherwise.
         """
@@ -131,9 +136,8 @@ class Camera:
         return True
 
     def refine_camera(self, pointMatches):
-        """
-        Given initial camera parameters (calibration, rotation, and position),
-        refine the solution using non-linear optimization.
+        """Refine initial camera parameters using non-linear optimization.
+
         Args:
             pointMatches: A list of pairs of 3D-2D point matches.
         """
@@ -154,10 +158,11 @@ class Camera:
         self.position = -np.transpose(self.rotation) @ t
 
     def from_homography(self, homography):
-        """
-        Initialize essential camera parameters from the homography between the
-        world plane of the pitch and the image (Hartley & Zisserman, Algorithm
-        8.2 p225 and Example 8.1 p196).
+        """Initialize camera parameters from a pitch-to-image homography.
+
+        Based on Hartley & Zisserman, Algorithm 8.2 (p225) and Example 8.1
+        (p196).
+
         Args:
             homography: Homography mapping the 3D flat soccer pitch model to
                 its image.
@@ -189,10 +194,10 @@ class Camera:
         return True
 
     def to_json_parameters(self):
-        """
-        Saves camera to a JSON serializable dictionary.
+        """Serialize camera parameters to a JSON-compatible dictionary.
+
         Returns:
-            The dictionary
+            Dictionary of camera parameters.
         """
         pan, tilt, roll = rotation_matrix_to_pan_tilt_roll(self.rotation)
         camera_dict = {
@@ -213,10 +218,10 @@ class Camera:
         return camera_dict
 
     def from_json_parameters(self, calib_json_object) -> None:
-        """
-        Loads camera parameters from dictionary.
+        """Load camera parameters from a dictionary.
+
         Args:
-            calib_json_object (dict): dictionary with camera parameters.
+            calib_json_object: Dictionary containing camera parameters.
         """
         self.principal_point = calib_json_object["principal_point"]
         self.image_width = 2 * self.principal_point[0]
@@ -256,12 +261,13 @@ class Camera:
         )
 
     def distort(self, point) -> np.ndarray:
-        """
-        Given a point in the normalized image plane, apply distortion
+        """Apply lens distortion to a normalized image-plane point.
+
         Args:
-            point: 2D point on the normalized image plane
+            point: 2D point on the normalized image plane.
+
         Returns:
-            2D distorted point
+            2D distorted point.
         """
         numerator = 1
         denominator = 1
@@ -293,13 +299,14 @@ class Camera:
     def project_point(
         self, point3D: np.ndarray, distort: bool = True
     ) -> np.ndarray:
-        """
-        Predict where a 3D point in world coordinates is seen by the camera.
+        """Project a 3D world point into the camera image.
+
         Args:
             point3D: The 3D point in world coordinates.
-            distort: optional parameter to allow projection without distortion.
+            distort: Whether to apply lens distortion.
+
         Returns:
-            The 2D coordinates of the imaged point
+            Homogeneous 2D coordinates of the imaged point.
         """
         point = point3D - self.position
         rotated_point = self.rotation @ np.transpose(point)
@@ -315,10 +322,10 @@ class Camera:
         return np.array([x, y, 1])
 
     def scale_resolution(self, factor: int):
-        """
-        Adapts the internal parameters for image resolution changes
+        """Adapt internal camera parameters for image resolution changes.
+
         Args:
-            factor (int): scaling factor
+            factor: Resolution scaling factor.
         """
         self.xfocal_length = self.xfocal_length * factor
         self.yfocal_length = self.yfocal_length * factor
@@ -337,13 +344,14 @@ class Camera:
         )
 
     def draw_corners(self, image, color: tuple[int, int, int] = (0, 255, 0)):
-        """
-        Draw the corners of a standard soccer pitch in the image.
+        """Draw the corners of a standard soccer pitch on the image.
+
         Args:
-            image: cv image
-            color (tuple[int, int, int]): rgb color
+            image: OpenCV image array.
+            color: RGB/BGR circle color tuple.
+
         Returns:
-            The image mat modified.
+            The modified image.
         """
         field = SoccerPitch()
         for pt3D in field.point_dict.values():
@@ -361,13 +369,14 @@ class Camera:
         return image
 
     def draw_pitch(self, image, color: tuple[int, int, int] = (0, 255, 0)):
-        """
-        Draws all the lines of the pitch on the image.
+        """Draw all pitch lines on the image.
+
         Args:
-            Image
-            color (tuple[int, int, int])
+            image: OpenCV image array.
+            color: BGR line color tuple.
+
         Returns:
-            Modified image
+            The modified image.
         """
         field = SoccerPitch()
 
@@ -394,13 +403,14 @@ class Camera:
         return image
 
     def draw_colorful_pitch(self, image, palette: dict):
-        """
-        Draw pitch lines on the image using colors specified by palette.
+        """Draw pitch lines on the image using colors specified by palette.
+
         Args:
-            image: cv image
-            palette: dict mapping line class names to their BGR color.
+            image: OpenCV image array.
+            palette: Dict mapping line class names to RGB/BGR colors.
+
         Returns:
-            modified image
+            The modified image.
         """
         field = SoccerPitch()
 
@@ -433,12 +443,13 @@ class Camera:
     def estimate_calibration_matrix_from_plane_homography(
         self, homography: np.ndarray
     ):
-        """
-        Initialize the calibration matrix from the homography between the
-        world plane of the pitch and the image (Hartley & Zisserman, Algorithm
-        8.2, p225). Keeps the principal point centered due to estimation noise.
+        """Initialize the calibration matrix from a pitch-plane homography.
+
+        Based on Hartley & Zisserman, Algorithm 8.2 (p225). Keeps the principal
+        point centered due to estimation noise.
+
         Args:
-            homography (np.ndarray): homography from pitch plane to image.
+            homography: Homography from pitch plane to image.
         """
         H = np.reshape(homography, (9,))
         A = np.zeros((5, 6))
