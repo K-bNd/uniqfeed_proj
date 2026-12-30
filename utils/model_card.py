@@ -107,6 +107,7 @@ def create_model_card(
         language="en",
         license="mit",
         library_name="pytorch",
+        model_name=model_name,
         tags=[
             pipeline_tag,
             "pytorch",
@@ -198,7 +199,9 @@ def create_model_card(
         else ""
     )
 
-    content = f"""{card_data.to_yaml()}
+    content = f"""---
+{card_data.to_yaml()}
+---
 
 # {model_name} trained on {dataset}
 
