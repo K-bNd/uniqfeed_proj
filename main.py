@@ -180,16 +180,37 @@ if __name__ == "__main__":
         case _:
             raise NotImplementedError()
 
+    precision = config.precision
+    if not torch.cuda.is_available():
+        precision = "32-true"
+    elif precision == "bf16-mixed" and not torch.cuda.is_bf16_supported():
+        precision = "16-mixed"
+
+    total_params = sum(p.numel() for p in model.parameters())
+    trainable_params = sum(
+        p.numel() for p in model.parameters() if p.requires_grad
+    )
+
     if config.use_compile and not args.no_compile and not args.fast_dev_run:
         model = torch.compile(model)
     task.select_model(model)
     config_dict = config.model_dump()
     config_dict["model_name"] = args.model
+    config_dict["resolved_precision"] = precision
+    config_dict["total_params"] = total_params
+    config_dict["trainable_params"] = trainable_params
     wandb_logger = None
     if not args.no_wandb:
-        wandb_logger = WandbLogger(project=args.dataset.capitalize())
+        run_label = config.backbone if is_calib else args.model
+        run_name = (
+            f"{run_label}-s{config.output_stride}-bs{config.batch_size}"
+            if is_calib
+            else f"{run_label}-bs{config.batch_size}"
+        )
+        wandb_logger = WandbLogger(
+            project=args.dataset.capitalize(), name=run_name
+        )
         wandb_logger.experiment.config.update(config_dict)
-        wandb_logger.watch(model)
     checkpoint_callback = ModelCheckpoint(
         filename="{epoch}-val_pcks5{val/pcks-5.0:.3f}-val_l2{val/l2:.2f}",
         monitor="val/pcks-5.0",
@@ -209,12 +230,6 @@ if __name__ == "__main__":
             EarlyStopping("val/loss", patience=config.early_stopping_patience)
         )
     # TODO: add post-training sweep on valid split to tune conf_threshold
-
-    precision = config.precision
-    if not torch.cuda.is_available():
-        precision = "32-true"
-    elif precision == "bf16-mixed" and not torch.cuda.is_bf16_supported():
-        precision = "16-mixed"
 
     # these steps are necessary to get the dataloader info for logging purposes
     datamodule.prepare_data()
