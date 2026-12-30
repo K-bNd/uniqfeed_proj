@@ -36,10 +36,10 @@ def validate_timm_backbone(
             in_chans=in_channels,
             features_only=True,
         )
-    except Exception as exc:
+    except (RuntimeError, TypeError) as exc:
         raise ValueError(
-            f"Backbone '{backbone}' cannot be used with features_only=True "
-            "for multi-scale heatmap fusion."
+            f"Backbone '{backbone}' failed to initialize with "
+            f"features_only=True: {exc}"
         ) from exc
 
     reductions = list(model.feature_info.reduction())
