@@ -1,5 +1,4 @@
 import warnings
-from collections.abc import Callable
 
 import lightning as L
 import torch
@@ -8,27 +7,9 @@ from torch import nn, optim
 
 from configs.config_models import CalibrationTrainConfig
 from models import ModelImplem
+from utils.heatmaps import extract_peaks, gaussian_heatmaps, logits_to_probs
 from utils.metrics import KeypointL2Metric
 from utils.visualize import plot_prediction_overlays
-
-
-def gaussian_heatmaps(
-    points: torch.Tensor,
-    mask: torch.Tensor,
-    size: tuple[int, int],
-    sigma: float,
-) -> torch.Tensor:
-    """(B, C, K, 2) normalized x, y and (B, C, K) mask -> (B, C, H, W)."""
-    h, w = size
-    xs = torch.arange(w, device=points.device, dtype=torch.float32)
-    ys = torch.arange(h, device=points.device, dtype=torch.float32)
-
-    gx = torch.exp(-((xs - points[..., 0:1] * w) ** 2) / (2 * sigma**2))
-    gy = torch.exp(-((ys - points[..., 1:2] * h) ** 2) / (2 * sigma**2))
-    gx = gx * mask[..., None]
-
-    heatmaps = gy[..., :, None] * gx[..., None, :]  # (B, C, K, H, W)
-    return heatmaps.amax(dim=2)
 
 
 class BasicCalibration(L.LightningModule):
@@ -50,7 +31,6 @@ class BasicCalibration(L.LightningModule):
     ):
         super().__init__()
         self.config = config
-        self.preprocessing = None
         self._val_vis_batch: tuple | None = None
         self.metrics = nn.ModuleDict(
             {
@@ -62,19 +42,17 @@ class BasicCalibration(L.LightningModule):
             }
         )
 
-    def select_model(
-        self, model: ModelImplem, preprocessing: Callable | None = None
-    ):
+    def select_model(self, model: ModelImplem) -> None:
         self.model = model
         self.model.train(True)
-        self.preprocessing = preprocessing
 
     def forward(self, x):
-        x = self.preprocessing(x) if self.preprocessing else x
         return self.model(x)
 
-    def _shared_step(self, batch: dict, stage: str) -> torch.Tensor:
-        logits = self(batch["image"]).float()
+    def _shared_step(
+        self, batch: dict, stage: str, batch_idx: int = 0
+    ) -> torch.Tensor:
+        logits = self(batch["image"])
         points = batch["points"]
         inside = ((points >= 0) & (points <= 1)).all(dim=-1)
         mask = batch["mask"] & inside
@@ -86,13 +64,11 @@ class BasicCalibration(L.LightningModule):
         if channel_mask is None:
             channel_mask = torch.ones_like(mask[..., 0])
 
+        probs = logits_to_probs(logits, self.config.background)
         if self.config.background:
             bg = 1.0 - target.amax(dim=1, keepdim=True)
             target = torch.cat([target, bg], dim=1)
             channel_mask = nn.functional.pad(channel_mask, (0, 1), value=True)
-            probs = logits.softmax(dim=1)
-        else:
-            probs = logits.sigmoid()
 
         if probs.shape != target.shape:
             raise ValueError(
@@ -129,25 +105,36 @@ class BasicCalibration(L.LightningModule):
         )
         if stage != "train":
             num_channels = points.shape[1]
+            fg_probs = probs[:, :num_channels].detach()
             self._update_metrics(
                 stage,
-                probs[:, :num_channels].detach(),
+                fg_probs,
                 points,
                 mask,
                 channel_mask[:, :num_channels],
                 batch["image"].shape[-2:],
             )
+            if (
+                stage == "val"
+                and batch_idx == 0
+                and self._should_log_val_vis()
+            ):
+                self._val_vis_batch = (
+                    batch["image"][:4].detach().cpu(),
+                    fg_probs[:4].cpu(),
+                    points[:4].detach().cpu(),
+                    mask[:4].detach().cpu(),
+                    list(batch.get("frame_id", [])[:4]) or None,
+                )
         return loss
 
     def _update_metrics(
         self, stage, probs, points, mask, channel_mask, image_size
     ):
         """Scores each channel's highest peak against its nearest GT point."""
-        h, w = probs.shape[-2:]
-        conf, index = probs.flatten(2).max(dim=-1)
-        pred_norm = torch.stack([(index % w) / w, (index // w) / h], dim=-1)
+        pred_norm, conf = extract_peaks(probs)
 
-        scale = pred_norm.new_tensor([image_size[1], image_size[0]])
+        scale = pred_norm.new_tensor([image_size[1] - 1, image_size[0] - 1])
         pred_px = pred_norm * scale
         pts_px = points * scale
 
@@ -225,24 +212,7 @@ class BasicCalibration(L.LightningModule):
         )
 
     def validation_step(self, batch, batch_idx):
-        self._shared_step(batch, "val")
-        if batch_idx == 0 and self._should_log_val_vis():
-            with torch.no_grad():
-                logits = self(batch["image"][:4]).float()
-            probs = (
-                logits.softmax(dim=1)[:, : batch["points"].shape[1]]
-                if self.config.background
-                else logits.sigmoid()
-            )
-            points = batch["points"][:4]
-            inside = ((points >= 0) & (points <= 1)).all(dim=-1)
-            self._val_vis_batch = (
-                batch["image"][:4].detach().cpu(),
-                probs.detach().cpu(),
-                points.detach().cpu(),
-                (batch["mask"][:4] & inside).detach().cpu(),
-                list(batch.get("frame_id", [])[:4]) or None,
-            )
+        self._shared_step(batch, "val", batch_idx)
 
     def test_step(self, batch, batch_idx):
         self._shared_step(batch, "test")

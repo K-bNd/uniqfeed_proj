@@ -5,6 +5,7 @@ import numpy as np
 import torch
 
 from datamodules.soccerpitch import SOCCERNET_MEAN, SOCCERNET_STD
+from utils.heatmaps import extract_peaks
 
 
 def unnormalize_image(
@@ -50,10 +51,10 @@ def plot_prediction_overlays(
     axes_flat = np.atleast_1d(axes).ravel()
 
     img_h, img_w = images.shape[-2:]
-    hm_h, hm_w = probs.shape[-2:]
-    conf_all, idx_all = probs.flatten(2).max(dim=-1)
-    pred_x = ((idx_all % hm_w).float() / hm_w) * img_w
-    pred_y = ((idx_all // hm_w).float() / hm_h) * img_h
+    sx, sy = img_w - 1, img_h - 1
+    pred_norm, conf_all = extract_peaks(probs)
+    pred_x = pred_norm[..., 0] * sx
+    pred_y = pred_norm[..., 1] * sy
 
     for b in range(n):
         ax = axes_flat[b]
@@ -64,8 +65,8 @@ def plot_prediction_overlays(
         if gt_mask_b.any():
             gt_pts = points[b][gt_mask_b].detach().cpu().numpy()
             ax.scatter(
-                gt_pts[:, 0] * img_w,
-                gt_pts[:, 1] * img_h,
+                gt_pts[:, 0] * sx,
+                gt_pts[:, 1] * sy,
                 s=22,
                 c="lime",
                 marker="o",
@@ -98,8 +99,8 @@ def plot_prediction_overlays(
 
             if gt_mask_b[c].any():
                 c_gt = points[b, c][gt_mask_b[c]].detach().cpu().numpy()
-                gx = c_gt[:, 0] * img_w
-                gy = c_gt[:, 1] * img_h
+                gx = c_gt[:, 0] * sx
+                gy = c_gt[:, 1] * sy
                 d = np.hypot(gx - px, gy - py)
                 j = int(np.argmin(d))
                 dists.append(float(d[j]))
