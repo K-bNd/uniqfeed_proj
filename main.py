@@ -133,7 +133,7 @@ if __name__ == "__main__":
         wandb_logger.experiment.config.update(config_dict)
         wandb_logger.watch(model)
     checkpoint_callback = ModelCheckpoint(
-        filename="{epoch}-val_loss{val/loss:.2f}-val_l2_px{val/l2_px:.2f}",
+        filename="{epoch}-val_loss{val/loss:.2f}-val_l2{val/l2:.2f}",
         monitor="val/loss",
         mode="min",
         save_top_k=5,

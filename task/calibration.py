@@ -5,10 +5,10 @@ import lightning as L
 import torch
 from timm.optim import create_optimizer_v2
 from torch import nn, optim
-from torchmetrics import MeanMetric
 
 from configs.config_models import CalibrationTrainConfig
 from models import ModelImplem
+from utils.metrics import KeypointL2Metric
 
 
 def gaussian_heatmaps(
@@ -52,9 +52,11 @@ class BasicCalibration(L.LightningModule):
         self.preprocessing = None
         self.metrics = nn.ModuleDict(
             {
-                f"{stage}_{name}": MeanMetric()
+                stage: KeypointL2Metric(
+                    num_keypoints=config.num_keypoints,
+                    conf_threshold=config.conf_threshold,
+                )
                 for stage in ("val", "test")
-                for name in ("l2_px", "precision", "recall")
             }
         )
 
@@ -122,28 +124,46 @@ class BasicCalibration(L.LightningModule):
     def _update_metrics(
         self, stage, probs, points, mask, channel_mask, image_size
     ):
-        """Scores the highest peak of each channel against its nearest GT."""
+        """Scores each channel's highest peak against its nearest GT point."""
         h, w = probs.shape[-2:]
         conf, index = probs.flatten(2).max(dim=-1)
-        pred = torch.stack([(index % w) / w, (index // w) / h], dim=-1)
+        pred_norm = torch.stack([(index % w) / w, (index // w) / h], dim=-1)
 
-        scale = pred.new_tensor([image_size[1], image_size[0]])
-        dist = ((pred[:, :, None] - points) * scale).norm(dim=-1)
-        dist = dist.masked_fill(~mask, float("inf")).amin(dim=-1)
+        scale = pred_norm.new_tensor([image_size[1], image_size[0]])
+        pred_px = pred_norm * scale
+        pts_px = points * scale
 
-        present = mask.any(dim=-1) & channel_mask
-        detected = (conf > self.config.conf_threshold) & channel_mask
-        correct = detected & (dist <= self.config.dist_threshold)
+        dist = (pred_px[:, :, None] - pts_px).norm(dim=-1)
+        dist = dist.masked_fill(~mask, float("inf"))
+        nearest_idx = dist.argmin(dim=-1)
+        gt_px = torch.gather(
+            pts_px,
+            dim=2,
+            index=nearest_idx[..., None, None].expand(-1, -1, 1, 2),
+        ).squeeze(2)
 
-        for name, values, select in (
-            ("l2_px", dist, present),
-            ("precision", correct.float(), detected),
-            ("recall", correct.float(), present),
-        ):
-            metric = self.metrics[f"{stage}_{name}"]
-            if select.any():
-                metric.update(values[select])
-            self.log(f"{stage}/{name}", metric, on_step=False, on_epoch=True)
+        gt_valid = mask.any(dim=-1) & channel_mask
+        gt_px = gt_px.masked_fill(~gt_valid[..., None], -1.0)
+        conf = conf.masked_fill(~channel_mask, 0.0)
+
+        preds_kpts = torch.cat([pred_px, conf[..., None]], dim=-1)
+        targets_kpts = torch.cat(
+            [gt_px, gt_valid[..., None].to(gt_px.dtype)], dim=-1
+        )
+        self.metrics[stage].update(preds_kpts, targets_kpts)
+
+    def _log_epoch_metrics(self, stage: str) -> None:
+        metric = self.metrics[stage]
+        summary = metric.compute_summary()
+        for name, value in summary.items():
+            self.log(f"{stage}/{name}", value, on_step=False, on_epoch=True)
+        metric.reset()
+
+    def on_validation_epoch_end(self) -> None:
+        self._log_epoch_metrics("val")
+
+    def on_test_epoch_end(self) -> None:
+        self._log_epoch_metrics("test")
 
     def training_step(self, batch, batch_idx):
         return self._shared_step(batch, "train")
