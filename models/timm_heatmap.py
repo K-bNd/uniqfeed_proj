@@ -43,12 +43,14 @@ def validate_timm_backbone(
         ) from exc
 
     reductions = list(model.feature_info.reduction())
-    if output_stride not in reductions:
+    pyramid = [r for r in reductions if r >= output_stride]
+    if output_stride not in reductions or len(pyramid) < 2:
         raise ValueError(
             f"Backbone '{backbone}' has feature strides {reductions}, "
-            f"which does not include output_stride={output_stride}. "
-            "Plain ViTs (e.g. patch-14/16) need a dedicated DPT/upsampling "
-            "decoder instead of multi-scale stride fusion."
+            f"which does not form a multi-scale pyramid starting at "
+            f"output_stride={output_stride}. Plain ViTs (e.g. patch-14/16) "
+            "need a dedicated DPT/upsampling decoder instead of multi-scale "
+            "stride fusion."
         )
     return model
 
