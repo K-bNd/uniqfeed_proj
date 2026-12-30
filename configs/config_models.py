@@ -25,13 +25,11 @@ class TrainConfig(BaseModel):
     optimizer: Literal["Adam", "AdamW", "SGD"] = "AdamW"
     optimizer_params: dict = {"weight_decay": 1e-2}
     lr_scheduler: Literal["step", "cosine", "plateau"] = "cosine"
-    lr_scheduler_params: dict = {}
     gradient_clip_val: float = 1.0
     precision: str = "bf16-mixed"
     use_compile: bool = False
     use_ema: bool = True
     ema_decay: float = 0.999
-    use_bce: bool = False
     # TODO: head-only warmup epochs before unfreezing the backbone
 
 
