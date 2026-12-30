@@ -4,7 +4,7 @@ import lightning as L
 import torch
 
 from datamodules import SoccerNetCalibrationDataModule
-from models import MockNN, ModelImplem
+from models import HRNET_BACKBONES, HRNetHeatmap, MockNN, ModelImplem
 from task import BasicCalibration
 
 if torch.cuda.is_available():
@@ -59,8 +59,16 @@ def pick_model(
     out_channels: int,
     image_width: int = 224,
     image_height: int = 224,
+    pretrained: bool = True,
 ) -> ModelImplem:
     """Init model based on the model name"""
+    if model in HRNET_BACKBONES:
+        return HRNetHeatmap(
+            in_channels=in_channels,
+            out_channels=out_channels,
+            backbone=HRNET_BACKBONES[model],
+            pretrained=pretrained,
+        )
     match model:
         case "mock":
             return MockNN(
@@ -69,9 +77,10 @@ def pick_model(
                 out_channels=out_channels,
             )
         case _:
+            choices = ", ".join(["mock", *HRNET_BACKBONES.keys()])
             raise NotImplementedError(
                 "The chosen model is invalid, please choose from the "
-                "following: mock"
+                f"following: {choices}"
             )
 
 
@@ -100,6 +109,7 @@ if __name__ == "__main__":
     parser.add_argument("--hf_username", type=str, default="kevin-nd")
     parser.add_argument("--fast_dev_run", action="store_true")
     parser.add_argument("--no_wandb", action="store_true")
+    parser.add_argument("--no_pretrained", action="store_true")
 
     # Parse the user inputs and defaults (returns a argparse.Namespace)
     args = parser.parse_args()
@@ -116,6 +126,7 @@ if __name__ == "__main__":
         out_channels,
         config.image_width,
         config.image_height,
+        pretrained=not args.no_pretrained,
     )
     task = None
     match [task_type, args.model]:
