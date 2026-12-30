@@ -38,6 +38,11 @@ class TrainConfig(BaseModel):
 class CalibrationTrainConfig(TrainConfig):
     task: str = "calibration-2023"
     num_keypoints: int = 57
+    backbone: str = "hrnet_w48.ms_in1k"
+    head_channels: int = 256
+    output_stride: int = 4
+    pretrained: bool = True
+    pad_multiple: int = 32
     sigma: float = 3.0  # heatmap pixels. Points: 3, lines: 4
     background: bool = True  # points: softmax. lines: False, sigmoid
     conf_threshold: float = 0.1  # tune on valid
