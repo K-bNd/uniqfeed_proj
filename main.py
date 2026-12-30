@@ -26,6 +26,7 @@ from lightning.pytorch.loggers import WandbLogger
 from yaml import FullLoader, load
 
 from configs import CalibrationTrainConfig, TrainConfig
+from utils.ema import EMACallback
 from utils.model_card import create_model_card
 
 
@@ -82,6 +83,7 @@ def pick_model(
                 "The chosen model is invalid, please choose from the "
                 f"following: {choices}"
             )
+    # TODO: add SegFormerHeatmap (see arXiv:2504.06357) for comparison vs HRNet
 
 
 def get_config(
@@ -158,10 +160,13 @@ if __name__ == "__main__":
     ]
     if wandb_logger is not None:
         callbacks.insert(0, LearningRateMonitor("step"))
+    if config.use_ema:
+        callbacks.append(EMACallback(decay=config.ema_decay))
     if config.early_stopping:
         callbacks.append(
             EarlyStopping("val/loss", patience=config.early_stopping_patience)
         )
+    # TODO: add post-training sweep on valid split to tune conf_threshold
 
     precision = config.precision
     if not torch.cuda.is_available():
