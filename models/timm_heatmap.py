@@ -20,9 +20,19 @@ def validate_timm_backbone(
 ) -> nn.Module:
     """Create and validate a hierarchical timm backbone for heatmap fusion.
 
-    Raises ValueError if the model name is unknown, lacks pretrained weights
-    (when requested), does not support ``features_only=True``, or has no
-    feature stage at ``output_stride`` (e.g. plain patch-14/16 ViTs).
+    Args:
+        backbone (str): ``timm`` model identifier.
+        output_stride (int): Finest required pyramid reduction stride.
+        pretrained (bool): Whether to require and load pretrained weights.
+        in_channels (int): Number of input image channels.
+
+    Returns:
+        nn.Module: Validated ``features_only=True`` ``timm`` backbone.
+
+    Raises:
+        ValueError: If the model name is unknown, lacks pretrained weights
+            (when requested), does not support ``features_only=True``, or does
+            not form a multi-scale pyramid starting at ``output_stride``.
     """
     if not timm.is_model(backbone):
         raise ValueError(

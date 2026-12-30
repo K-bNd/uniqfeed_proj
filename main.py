@@ -1,4 +1,4 @@
-from argparse import ArgumentParser
+from argparse import ArgumentParser, Namespace
 from typing import Literal
 
 import lightning as L
@@ -34,7 +34,16 @@ from utils.visualize import plot_prediction_overlays
 def pick_dataset(
     dataset: str, config: TrainConfig | CalibrationTrainConfig
 ) -> tuple[L.LightningDataModule, Literal["camera-calibration"]]:
-    """Init datamodule based on the dataset name."""
+    """Init datamodule based on the dataset name.
+
+    Args:
+        dataset (str): Dataset identifier (e.g. ``"sn-calibration-2023"``).
+        config (TrainConfig | CalibrationTrainConfig): Dataset/training config.
+
+    Returns:
+        tuple[L.LightningDataModule, Literal["camera-calibration"]]:
+            Instantiated datamodule and task identifier.
+    """
     return _pick_dataset(dataset, config)
 
 
@@ -50,7 +59,23 @@ def pick_model(
     output_stride: int = 4,
     pad_multiple: int = 32,
 ) -> ModelImplem:
-    """Init model based on the model name (kept for script compatibility)."""
+    """Init model based on the model name (kept for script compatibility).
+
+    Args:
+        model (str): Model selector (``"timm"``, ``"mock"``, or HRNet alias).
+        in_channels (int): Number of input image channels.
+        out_channels (int): Number of output heatmap channels.
+        image_width (int): Unused compatibility parameter.
+        image_height (int): Unused compatibility parameter.
+        pretrained (bool): Whether to load pretrained backbone weights.
+        backbone (str | None): ``timm`` backbone identifier.
+        head_channels (int): Intermediate fusion neck channels.
+        output_stride (int): Finest pyramid output stride.
+        pad_multiple (int): Multiple to pad input dimensions to.
+
+    Returns:
+        ModelImplem: Instantiated model.
+    """
     del image_width, image_height
     if model == "timm" or model in HRNET_BACKBONES:
         resolved = HRNET_BACKBONES.get(model, backbone)
@@ -82,13 +107,26 @@ def pick_model(
 def get_config(
     model: str, dataset: str, config_path: str | None = None
 ) -> TrainConfig | CalibrationTrainConfig:
-    """Load YAML config for the dataset (kept for script compatibility)."""
+    """Load YAML config for the dataset (kept for script compatibility).
+
+    Args:
+        model (str): Unused compatibility parameter.
+        dataset (str): Dataset identifier.
+        config_path (str | None): Optional explicit YAML config path.
+
+    Returns:
+        TrainConfig | CalibrationTrainConfig: Parsed Pydantic config.
+    """
     del model
     return load_config(dataset, config_path=config_path)
 
 
-def parse_args():
-    """Parse command-line arguments for training and evaluation."""
+def parse_args() -> Namespace:
+    """Parse command-line arguments for training and evaluation.
+
+    Returns:
+        Namespace: Parsed CLI arguments.
+    """
     parser = ArgumentParser()
     parser.add_argument(
         "--dataset", type=str, default="sn-calibration-2023"
@@ -111,7 +149,18 @@ def run_post_eval(
     config: CalibrationTrainConfig,
     wandb_logger: WandbLogger | None,
 ) -> dict[str, float] | None:
-    """Run one-off ERF analysis and test-frame prediction overlays."""
+    """Run one-off ERF analysis and test-frame prediction overlays.
+
+    Args:
+        task (BasicCalibration): Trained calibration Lightning module.
+        datamodule (L.LightningDataModule): Dataset module for val/test splits.
+        config (CalibrationTrainConfig): Calibration configuration.
+        wandb_logger (WandbLogger | None): Active WandB logger, or None.
+
+    Returns:
+        dict[str, float] | None: Computed ERF metrics if pyramid model,
+            otherwise None.
+    """
     import wandb
 
     erf_metrics: dict[str, float] | None = None
@@ -164,11 +213,21 @@ def upload_trained_model(
     task: BasicCalibration,
     datamodule: L.LightningDataModule,
     config: TrainConfig | CalibrationTrainConfig,
-    args,
+    args: Namespace,
     wandb_logger: WandbLogger | None,
     erf_metrics: dict[str, float] | None,
 ) -> None:
-    """Evaluate best checkpoint metrics and push model + card to HF Hub."""
+    """Evaluate best checkpoint metrics and push model + card to HF Hub.
+
+    Args:
+        trainer (L.Trainer): Finished Lightning Trainer.
+        task (BasicCalibration): Trained calibration Lightning module.
+        datamodule (L.LightningDataModule): Dataset module for val/test splits.
+        config (TrainConfig | CalibrationTrainConfig): Run configuration.
+        args (Namespace): Parsed CLI arguments.
+        wandb_logger (WandbLogger | None): Active WandB logger, or None.
+        erf_metrics (dict[str, float] | None): Optional ERF summary metrics.
+    """
     is_calib = isinstance(config, CalibrationTrainConfig)
     raw_model_name = config.backbone if is_calib else args.model
     repo_id = format_repo_id(args.hf_username, raw_model_name, args.dataset)

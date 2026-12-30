@@ -129,9 +129,24 @@ class BasicCalibration(L.LightningModule):
         return loss
 
     def _update_metrics(
-        self, stage, probs, points, mask, channel_mask, image_size
-    ):
-        """Scores each channel's highest peak against its nearest GT point."""
+        self,
+        stage: str,
+        probs: torch.Tensor,
+        points: torch.Tensor,
+        mask: torch.Tensor,
+        channel_mask: torch.Tensor,
+        image_size: tuple[int, int],
+    ) -> None:
+        """Score each channel's highest peak against its nearest GT point.
+
+        Args:
+            stage (str): Evaluation stage (``"val"`` or ``"test"``).
+            probs (torch.Tensor): Foreground probability maps ``(B, C, H, W)``.
+            points (torch.Tensor): Normalized GT coords ``(B, C, P, 2)``.
+            mask (torch.Tensor): Boolean GT point validity mask ``(B, C, P)``.
+            channel_mask (torch.Tensor): Boolean channel mask ``(B, C)``.
+            image_size (tuple[int, int]): Input image ``(H, W)`` size.
+        """
         pred_norm, conf = extract_peaks(probs)
 
         scale = pred_norm.new_tensor([image_size[1] - 1, image_size[0] - 1])

@@ -56,14 +56,15 @@ def benchmark_pytorch(
     """Benchmark eager PyTorch inference latency and return output + stats.
 
     Args:
-        model: Model in eval mode.
-        sample: Input tensor on target device.
-        warmup: Number of untimed warmup iterations.
-        iters: Number of timed iterations.
-        amp_dtype: Optional autocast dtype (e.g. ``torch.bfloat16``).
+        model (torch.nn.Module): Model in eval mode.
+        sample (torch.Tensor): Input tensor on target device.
+        warmup (int): Number of untimed warmup iterations.
+        iters (int): Number of timed iterations.
+        amp_dtype (torch.dtype | None): Optional autocast dtype.
 
     Returns:
-        Tuple of ``(reference_output_numpy, latency_stats_dict)``.
+        tuple[np.ndarray, dict[str, float]]:
+            ``(reference_output_numpy, latency_stats_dict)``.
     """
     device = sample.device
     latencies: list[float] = []
@@ -95,10 +96,10 @@ def export_onnx(
     """Export a PyTorch model to a static-shape ONNX graph.
 
     Args:
-        model: Model in eval mode.
-        sample: Example input tensor defining static shape.
-        onnx_path: Destination ``.onnx`` path.
-        opset: ONNX opset version to export with.
+        model (torch.nn.Module): Model in eval mode.
+        sample (torch.Tensor): Example input tensor defining static shape.
+        onnx_path (Path): Destination ``.onnx`` path.
+        opset (int): ONNX opset version to export with.
     """
     onnx_path.parent.mkdir(parents=True, exist_ok=True)
     torch.onnx.export(
@@ -125,15 +126,15 @@ def benchmark_onnxruntime(
     """Benchmark an ONNX model with a specific ONNX Runtime provider.
 
     Args:
-        onnx_path: Path to the exported ``.onnx`` model.
-        sample_np: Input float32 numpy array.
-        ref_out: Reference PyTorch output for numerical parity check.
-        warmup: Number of untimed warmup iterations.
-        iters: Number of timed iterations.
-        provider: ONNX Runtime execution provider name.
+        onnx_path (Path): Path to the exported ``.onnx`` model.
+        sample_np (np.ndarray): Input float32 numpy array.
+        ref_out (np.ndarray): Reference PyTorch output for parity check.
+        warmup (int): Number of untimed warmup iterations.
+        iters (int): Number of timed iterations.
+        provider (str): ONNX Runtime execution provider name.
 
     Returns:
-        Latency stats dict, or None if the provider is unavailable.
+        dict[str, float] | None: Latency stats dict, or None if unavailable.
     """
     try:
         import onnxruntime as ort
@@ -170,7 +171,16 @@ def build_trt_engine(
     engine_path: Path,
     fp16: bool = True,
 ) -> bool:
-    """Compile an ONNX file into a TensorRT engine using `trtexec`."""
+    """Compile an ONNX file into a TensorRT engine using ``trtexec``.
+
+    Args:
+        onnx_path (Path): Path to the input ``.onnx`` model.
+        engine_path (Path): Destination ``.engine`` path.
+        fp16 (bool): Whether to enable FP16 precision during build.
+
+    Returns:
+        bool: True if the engine was built, False if ``trtexec`` is missing.
+    """
     trtexec = shutil.which("trtexec")
     if trtexec is None:
         print(

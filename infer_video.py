@@ -122,7 +122,17 @@ def _draw_points(
     conf_threshold: float,
     ann: dict | None = None,
 ) -> int:
-    """Draw predicted peaks (red X) and optional GT points (green circles)."""
+    """Draw predicted peaks (red X) and optional GT points (green circles).
+
+    Args:
+        frame (np.ndarray): OpenCV BGR image array modified in place.
+        probs (torch.Tensor): Foreground probability maps ``(C, H, W)``.
+        conf_threshold (float): Minimum peak confidence to draw.
+        ann (dict | None): Optional SoccerNet annotation dict (normalized).
+
+    Returns:
+        int: Number of predicted peaks drawn.
+    """
     h, w = frame.shape[:2]
     sx, sy = w - 1, h - 1
 
