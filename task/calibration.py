@@ -32,6 +32,7 @@ class BasicCalibration(L.LightningModule):
         super().__init__()
         self.config = config
         self._val_vis_batch: tuple | None = None
+        self._warned_bg_overlap = False
         self.metrics = nn.ModuleDict(
             {
                 stage: KeypointL2Metric(
@@ -66,6 +67,20 @@ class BasicCalibration(L.LightningModule):
 
         probs = logits_to_probs(logits, self.config.background)
         if self.config.background:
+            if (
+                not self._warned_bg_overlap
+                and (target > 0.5).sum(dim=1).max().item() > 1
+            ):
+                self._warned_bg_overlap = True
+                warnings.warn(
+                    "background=True (softmax) is enabled, but multiple "
+                    "foreground channels overlap at the same pixel (e.g. "
+                    "intersecting lines/corners). Softmax forces channels "
+                    "to sum to 1.0, capping overlapping peaks. Use "
+                    "background=False (sigmoid) for overlapping targets.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             bg = 1.0 - target.amax(dim=1, keepdim=True)
             target = torch.cat([target, bg], dim=1)
             channel_mask = nn.functional.pad(channel_mask, (0, 1), value=True)
