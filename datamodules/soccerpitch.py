@@ -70,6 +70,39 @@ SYMETRIC_CLASSES = {
     "Line unknown": "Line unknown",
 }
 
+# Horizontal-only flip mapping (x -> 1 - x, y unchanged).
+# Unlike SYMETRIC_CLASSES (180-deg central symmetry), top/bottom stay fixed.
+HFLIP_CLASSES = {
+    "Side line top": "Side line top",
+    "Side line bottom": "Side line bottom",
+    "Side line left": "Side line right",
+    "Side line right": "Side line left",
+    "Middle line": "Middle line",
+    "Big rect. left top": "Big rect. right top",
+    "Big rect. left bottom": "Big rect. right bottom",
+    "Big rect. left main": "Big rect. right main",
+    "Big rect. right top": "Big rect. left top",
+    "Big rect. right bottom": "Big rect. left bottom",
+    "Big rect. right main": "Big rect. left main",
+    "Small rect. left top": "Small rect. right top",
+    "Small rect. left bottom": "Small rect. right bottom",
+    "Small rect. left main": "Small rect. right main",
+    "Small rect. right top": "Small rect. left top",
+    "Small rect. right bottom": "Small rect. left bottom",
+    "Small rect. right main": "Small rect. left main",
+    "Circle left": "Circle right",
+    "Circle central": "Circle central",
+    "Circle right": "Circle left",
+    "Goal left crossbar": "Goal right crossbar",
+    "Goal left post left ": "Goal right post right",
+    "Goal left post right": "Goal right post left",
+    "Goal right crossbar": "Goal left crossbar",
+    "Goal right post left": "Goal left post right",
+    "Goal right post right": "Goal left post left ",
+    "Goal unknown": "Goal unknown",
+    "Line unknown": "Line unknown",
+}
+
 # RGB values
 PALETTE = {
     "Big rect. left bottom": (127, 0, 0),

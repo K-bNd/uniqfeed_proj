@@ -11,6 +11,7 @@ from torchvision.transforms import v2
 
 from configs.config_models import CalibrationTrainConfig
 from datamodules.soccerpitch import (
+    HFLIP_CLASSES,
     IGNORED_CLASSES,
     LINES_CLASSES,
     SOCCERNET_MEAN,
@@ -23,7 +24,12 @@ VALID_CLASS_TO_IDX = {name: i for i, name in enumerate(VALID_CLASSES)}
 
 
 class SoccerNetCalibrationDataset(Dataset):
-    def __init__(self, split_dir: Path, transform: v2.Transform):
+    def __init__(
+        self,
+        split_dir: Path,
+        transform: v2.Transform,
+        hflip_prob: float = 0.0,
+    ):
         self.images = sorted(split_dir.rglob("*.jpg"))
         if not self.images:
             raise FileNotFoundError(f"No .jpg frames under {split_dir}")
@@ -36,6 +42,7 @@ class SoccerNetCalibrationDataset(Dataset):
                 f"{len(missing)} frames lack annotations, e.g. {missing[0]}"
             )
         self.transform = transform
+        self.hflip_prob = hflip_prob
 
     def __len__(self) -> int:
         return len(self.images)
@@ -45,14 +52,24 @@ class SoccerNetCalibrationDataset(Dataset):
         image = decode_image(str(path), mode="RGB")
         annotation = json.loads(path.with_suffix(".json").read_text())
 
+        do_hflip = (
+            self.hflip_prob > 0.0 and torch.rand(()).item() < self.hflip_prob
+        )
+        if do_hflip:
+            image = torch.flip(image, dims=(-1,))
+
         # One (N, 2) tensor per class, N = 0 if the class is not visible.
         # Coordinates are normalized, so resizing does not change them.
         polylines = [torch.zeros((0, 2)) for _ in VALID_CLASSES]
         for name, points in annotation.items():
             if name in IGNORED_CLASSES or not points:
                 continue
-            polylines[VALID_CLASS_TO_IDX[name]] = torch.tensor(
-                [[p["x"], p["y"]] for p in points], dtype=torch.float32
+            target_name = HFLIP_CLASSES[name] if do_hflip else name
+            coords = [
+                [1.0 - p["x"] if do_hflip else p["x"], p["y"]] for p in points
+            ]
+            polylines[VALID_CLASS_TO_IDX[target_name]] = torch.tensor(
+                coords, dtype=torch.float32
             )
 
         return {
@@ -95,7 +112,36 @@ class SoccerNetCalibrationDataModule(L.LightningDataModule):
         self.data_dir = Path(data_dir)
         self.datasets: dict[str, SoccerNetCalibrationDataset] = {}
 
-        self.transform = v2.Compose(
+        self.train_transform = v2.Compose(
+            [
+                v2.ToImage(),
+                v2.Resize(
+                    (config.image_height, config.image_width),
+                    interpolation=v2.InterpolationMode.BILINEAR,
+                ),
+                v2.RandomApply(
+                    [
+                        v2.ColorJitter(
+                            brightness=0.3,
+                            contrast=0.3,
+                            saturation=0.3,
+                            hue=0.05,
+                        )
+                    ],
+                    p=0.8,
+                ),
+                v2.RandomApply(
+                    [v2.GaussianBlur(kernel_size=3, sigma=(0.1, 1.5))],
+                    p=0.2,
+                ),
+                v2.ToDtype(torch.float32, scale=True),
+                v2.Normalize(mean=SOCCERNET_MEAN, std=SOCCERNET_STD),
+                v2.RandomErasing(
+                    p=0.25, scale=(0.01, 0.05), ratio=(0.3, 3.3)
+                ),
+            ]
+        )
+        self.eval_transform = v2.Compose(
             [
                 v2.ToImage(),
                 v2.Resize(
@@ -138,8 +184,11 @@ class SoccerNetCalibrationDataModule(L.LightningDataModule):
             None: ("train", "valid", "test"),
         }[stage]
         for split in splits:
+            is_train = split == "train"
             self.datasets[split] = SoccerNetCalibrationDataset(
-                self.data_dir / split, self.transform
+                self.data_dir / split,
+                self.train_transform if is_train else self.eval_transform,
+                hflip_prob=0.5 if is_train else 0.0,
             )
 
     def _loader(self, split: str, train: bool = False) -> DataLoader:
