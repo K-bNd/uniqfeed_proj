@@ -46,7 +46,8 @@ def pick_dataset(
             datamodule = SoccerNetCalibrationDataModule(config)  # type: ignore
         case _:
             raise NotImplementedError(
-                "The chosen dataset is invalid, please choose from the following: sn-calibration"
+                "The chosen dataset is invalid, please choose from the "
+                "following: sn-calibration-2023"
             )
 
     return datamodule, task_type
@@ -55,17 +56,22 @@ def pick_dataset(
 def pick_model(
     model: str,
     in_channels: int,
-    num_classes: int,
+    out_channels: int,
     image_width: int = 224,
     image_height: int = 224,
 ) -> ModelImplem:
     """Init model based on the model name"""
     match model:
         case "mock":
-            return MockNN(10, 100, 1000)
+            return MockNN(
+                in_channels=in_channels,
+                hidden_channels=16,
+                out_channels=out_channels,
+            )
         case _:
             raise NotImplementedError(
-                "The chosen model is invalid, please choose from the following: mock"
+                "The chosen model is invalid, please choose from the "
+                "following: mock"
             )
 
 
@@ -86,19 +92,28 @@ if __name__ == "__main__":
     parser = ArgumentParser()
 
     # Trainer arguments
-    parser.add_argument("--dataset", type=str, default="imagenet")
-    parser.add_argument("--model", type=str, default="resnet50")
-    parser.add_argument("--upload_model", type=bool, default=False)
+    parser.add_argument(
+        "--dataset", type=str, default="sn-calibration-2023"
+    )
+    parser.add_argument("--model", type=str, default="mock")
+    parser.add_argument("--upload_model", action="store_true")
     parser.add_argument("--hf_username", type=str, default="kevin-nd")
+    parser.add_argument("--fast_dev_run", action="store_true")
+    parser.add_argument("--no_wandb", action="store_true")
 
     # Parse the user inputs and defaults (returns a argparse.Namespace)
     args = parser.parse_args()
     config = get_config(args.model, args.dataset)
     datamodule, task_type = pick_dataset(args.dataset, config)
+    out_channels = (
+        config.num_keypoints + int(config.background)
+        if isinstance(config, CalibrationTrainConfig)
+        else config.num_classes
+    )
     model = pick_model(
         args.model,
         config.in_channels,
-        config.num_classes,
+        out_channels,
         config.image_width,
         config.image_height,
     )
@@ -112,20 +127,22 @@ if __name__ == "__main__":
     task.select_model(model)
     config_dict = config.model_dump()
     config_dict["model_name"] = args.model
-    wandb_logger = WandbLogger(project=args.dataset.capitalize())
-    wandb_logger.experiment.config.update(config_dict)
-    wandb_logger.watch(model)
-    # wandb_logger.watch(task)
+    wandb_logger = None
+    if not args.no_wandb:
+        wandb_logger = WandbLogger(project=args.dataset.capitalize())
+        wandb_logger.experiment.config.update(config_dict)
+        wandb_logger.watch(model)
     checkpoint_callback = ModelCheckpoint(
-        filename="{epoch}-val_loss{val/loss:.2f}-val_top5{val/top5:.2f}",
+        filename="{epoch}-val_loss{val/loss:.2f}-val_l2_px{val/l2_px:.2f}",
         monitor="val/loss",
         mode="min",
         save_top_k=5,
     )
     callbacks: list[Callback] = [
-        LearningRateMonitor("epoch"),
         checkpoint_callback,
     ]
+    if wandb_logger is not None:
+        callbacks.insert(0, LearningRateMonitor("epoch"))
     if config.early_stopping:
         callbacks.append(
             EarlyStopping("val/loss", patience=config.early_stopping_patience)
@@ -136,10 +153,11 @@ if __name__ == "__main__":
     datamodule.setup("fit")
     trainer = L.Trainer(
         max_epochs=config.epochs,
-        logger=wandb_logger,
+        logger=wandb_logger if wandb_logger is not None else False,
         callbacks=callbacks,
-        log_every_n_steps=len(datamodule.train_dataloader()),
+        log_every_n_steps=max(1, len(datamodule.train_dataloader())),
         gradient_clip_val=config.gradient_clip_val,
+        fast_dev_run=args.fast_dev_run,
     )
     trainer.fit(model=task, datamodule=datamodule)
     trainer.test(task, datamodule=datamodule)
@@ -152,7 +170,9 @@ if __name__ == "__main__":
             if k.startswith("test/")
         }
         wandb_url = (
-            wandb_logger.experiment.url if wandb_logger.experiment else None
+            wandb_logger.experiment.url
+            if wandb_logger is not None and wandb_logger.experiment
+            else None
         )
         card = create_model_card(
             args.model,
