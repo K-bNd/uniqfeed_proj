@@ -23,12 +23,12 @@ def pan_tilt_roll_to_orientation(
     """Convert Euler angles to an orientation matrix.
 
     Args:
-        pan: Pan angle in radians.
-        tilt: Tilt angle in radians.
-        roll: Roll angle in radians.
+        pan (float): Pan angle in radians.
+        tilt (float): Tilt angle in radians.
+        roll (float): Roll angle in radians.
 
     Returns:
-        Rotation orientation matrix.
+        np.ndarray: Rotation orientation matrix.
     """
     Rpan = np.array(
         [
@@ -64,10 +64,10 @@ def rotation_matrix_to_pan_tilt_roll(
     the smallest absolute roll is returned.
 
     Args:
-        rotation: Rotation matrix.
+        rotation (np.ndarray): Rotation matrix.
 
     Returns:
-        Tuple of ``(pan, tilt, roll)`` in radians.
+        tuple[float, float, float]: ``(pan, tilt, roll)`` in radians.
     """
     orientation = np.transpose(rotation)
     first_tilt = np.arccos(orientation[2, 2])
@@ -106,11 +106,11 @@ def unproject_image_point(
     Only works for correspondences lying on the pitch plane (Z = 0).
 
     Args:
-        homography: Homography from the world pitch plane to the image.
-        point2D: Image point in homogeneous coordinates.
+        homography (np.ndarray): Homography from world pitch plane to image.
+        point2D (np.ndarray): Image point in homogeneous coordinates.
 
     Returns:
-        2D point on the world pitch plane in homogeneous coordinates (X, Y, 1).
+        np.ndarray: 2D point on the pitch plane in homogeneous coords.
     """
     hinv = np.linalg.inv(homography)
     pitchpoint = hinv @ point2D
@@ -138,10 +138,10 @@ class Camera:
         """Retrieve rotation and translation from 3D-2D point matches.
 
         Args:
-            point_matches: A list of pairs of 3D-2D point matches.
+            point_matches (list): List of pairs of 3D-2D point matches.
 
         Returns:
-            True if solvePnPRansac succeeded, False otherwise.
+            bool: True if solvePnPRansac succeeded, False otherwise.
         """
         target_pts = np.array([pt[0] for pt in point_matches])
         src_pts = np.array([pt[1] for pt in point_matches])
@@ -158,7 +158,7 @@ class Camera:
         """Refine initial camera parameters using non-linear optimization.
 
         Args:
-            pointMatches: A list of pairs of 3D-2D point matches.
+            pointMatches (list): List of pairs of 3D-2D point matches.
         """
         rvec, _ = cv.Rodrigues(self.rotation)
         target_pts = np.array([pt[0] for pt in pointMatches])
@@ -183,8 +183,11 @@ class Camera:
         (p196).
 
         Args:
-            homography: Homography mapping the 3D flat soccer pitch model to
-                its image.
+            homography (np.ndarray): Homography mapping the 3D flat pitch model
+                to its image.
+
+        Returns:
+            bool: True if decomposition succeeded, False otherwise.
         """
         success, _ = self.estimate_calibration_matrix_from_plane_homography(
             homography
@@ -216,7 +219,7 @@ class Camera:
         """Serialize camera parameters to a JSON-compatible dictionary.
 
         Returns:
-            Dictionary of camera parameters.
+            dict: Dictionary of camera parameters.
         """
         pan, tilt, roll = rotation_matrix_to_pan_tilt_roll(self.rotation)
         camera_dict = {
@@ -240,7 +243,7 @@ class Camera:
         """Load camera parameters from a dictionary.
 
         Args:
-            calib_json_object: Dictionary containing camera parameters.
+            calib_json_object (dict): Dictionary containing camera parameters.
         """
         self.principal_point = calib_json_object["principal_point"]
         self.image_width = 2 * self.principal_point[0]
@@ -283,10 +286,10 @@ class Camera:
         """Apply lens distortion to a normalized image-plane point.
 
         Args:
-            point: 2D point on the normalized image plane.
+            point (np.ndarray): 2D point on the normalized image plane.
 
         Returns:
-            2D distorted point.
+            np.ndarray: 2D distorted point.
         """
         numerator = 1
         denominator = 1
@@ -321,11 +324,11 @@ class Camera:
         """Project a 3D world point into the camera image.
 
         Args:
-            point3D: The 3D point in world coordinates.
-            distort: Whether to apply lens distortion.
+            point3D (np.ndarray): The 3D point in world coordinates.
+            distort (bool): Whether to apply lens distortion.
 
         Returns:
-            Homogeneous 2D coordinates of the imaged point.
+            np.ndarray: Homogeneous 2D coordinates of the imaged point.
         """
         point = point3D - self.position
         rotated_point = self.rotation @ np.transpose(point)
@@ -344,7 +347,7 @@ class Camera:
         """Adapt internal camera parameters for image resolution changes.
 
         Args:
-            factor: Resolution scaling factor.
+            factor (float): Resolution scaling factor.
         """
         self.xfocal_length = self.xfocal_length * factor
         self.yfocal_length = self.yfocal_length * factor
@@ -489,7 +492,10 @@ class Camera:
         point centered due to estimation noise.
 
         Args:
-            homography: Homography from pitch plane to image.
+            homography (np.ndarray): Homography from pitch plane to image.
+
+        Returns:
+            tuple[bool, np.ndarray]: ``(success, calibration_matrix)``.
         """
         H = np.reshape(homography, (9,))
         A = np.zeros((5, 6))

@@ -29,6 +29,16 @@ def compute_pyramid_erf(
 
     Expects a model exposing ``backbone``, ``stage_indices``, and
     ``_pad_to_multiple`` (e.g. ``TimmHeatmap``).
+
+    Args:
+        model (torch.nn.Module): Hierarchical pyramid model.
+        dataloader (DataLoader): Validation/test dataloader yielding batches.
+        num_samples (int): Number of frames to average ERF maps over.
+        device (torch.device | str | None): Device for forward/backward passes.
+
+    Returns:
+        tuple[dict[int, np.ndarray], dict[str, float], plt.Figure]:
+            ``(erf_maps_by_stride, erf_area_metrics, figure)``.
     """
     raw = unwrap_compiled(model)
     if not (

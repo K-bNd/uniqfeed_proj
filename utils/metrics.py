@@ -73,9 +73,9 @@ class KeypointL2Metric(Metric):
         """Update metric state.
 
         Args:
-            preds: Tensor of shape ``(B, K, 3)`` with ``(x, y, conf)``.
-            targets: Shape ``(B, K, 3)`` or flat ``(B, K * 3)``; ``-1`` x for
-                missing points.
+            preds (torch.Tensor): Shape ``(B, K, 3)`` with ``(x, y, conf)``.
+            targets (torch.Tensor): Shape ``(B, K, 3)`` or flat ``(B, K * 3)``;
+                ``-1`` x for missing points.
         """
         kpts = targets.reshape(-1, self.num_keypoints, 3).to(
             device=preds.device, dtype=preds.dtype
@@ -108,6 +108,14 @@ class KeypointL2Metric(Metric):
         )
 
     def compute_summary(self, prefix: str = "") -> dict[str, float]:
+        """Compute summary dictionary for keypoint detection metrics.
+
+        Args:
+            prefix (str): Optional prefix prepended to metric keys.
+
+        Returns:
+            dict[str, float]: L2, accuracy, precision, recall, and PCK values.
+        """
         name_prefix = f"{prefix}_" if prefix else ""
         tp = float(self.num_tp.item())
         fp = float(self.n_fp.item())
@@ -306,6 +314,13 @@ class EvalAIMetric(Metric):
         raw_annots: list[dict[str, Any]],
         img_names: list[str],
     ) -> None:
+        """Update camera evaluation metric state with a batch.
+
+        Args:
+            preds (torch.Tensor): Model predictions batch tensor.
+            raw_annots (list[dict[str, Any]]): Raw annotation dicts per frame.
+            img_names (list[str]): Frame identifiers matching ``preds``.
+        """
         preds_np = preds.detach().cpu().numpy()
         batch_size = preds_np.shape[0]
         self.total_frames += batch_size
@@ -361,6 +376,15 @@ class EvalAIMetric(Metric):
     def compute_summary(
         self, prefix: str = "", log_stats: bool = False
     ) -> dict[str, float]:
+        """Compute summary dictionary for camera calibration metrics.
+
+        Args:
+            prefix (str): Optional prefix prepended to metric keys.
+            log_stats (bool): Whether to print ``pred2cam.stat`` if present.
+
+        Returns:
+            dict[str, float]: Reproj error, completeness, acc, prec, recall.
+        """
         name_prefix = f"{prefix}_" if prefix else ""
         completeness = self._completeness()
         accuracy = self._accuracy()

@@ -7,11 +7,11 @@ def distance(point1: dict[str, float], point2: dict[str, float]) -> float:
     """Compute Euclidean distance between two 2D points.
 
     Args:
-        point1: First 2D point dict with ``x`` and ``y`` keys.
-        point2: Second 2D point dict with ``x`` and ``y`` keys.
+        point1 (dict[str, float]): First 2D point dict (``x``, ``y``).
+        point2 (dict[str, float]): Second 2D point dict (``x``, ``y``).
 
     Returns:
-        Euclidean distance between ``point1`` and ``point2``.
+        float: Euclidean distance between ``point1`` and ``point2``.
     """
     diff = np.array([point1["x"], point1["y"]]) - np.array(
         [point2["x"], point2["y"]]
@@ -24,10 +24,10 @@ def mirror_labels(lines_dict: dict) -> dict:
     """Replace each line class key with its centrally symmetric opposite.
 
     Args:
-        lines_dict: Dictionary whose line-class keys will be mirrored.
+        lines_dict (dict): Dictionary whose line-class keys will be mirrored.
 
     Returns:
-        Dictionary with mirrored keys and unchanged values.
+        dict: Dictionary with mirrored keys and unchanged values.
     """
     mirrored_dict = {}
     for line_class, value in lines_dict.items():
@@ -48,12 +48,13 @@ def evaluate_detection_prediction(
     prediction contain the class.
 
     Args:
-        detected_lines: Detected line classes mapped to predicted extremities.
-        groundtruth_lines: Annotated line classes mapped to annotated points.
-        threshold: Pixel distance threshold for good matches.
+        detected_lines (dict): Line classes mapped to predicted extremities.
+        groundtruth_lines (dict): Line classes mapped to annotated points.
+        threshold (float): Pixel distance threshold for good matches.
 
     Returns:
-        Tuple of ``(confusion_mat, per_class_confusion, errors_dict)``.
+        tuple[np.ndarray, dict[str, np.ndarray], dict[str, list[float]]]:
+            ``(confusion_mat, per_class_confusion, errors_dict)``.
     """
     confusion_mat = np.zeros((2, 2), dtype=np.float32)
     per_class_confusion = {}
@@ -136,12 +137,12 @@ def scale_points(points_dict: dict, s_width: int, s_height: int) -> dict:
     """Scale normalized point dictionaries to pixel coordinates.
 
     Args:
-        points_dict: Annotations/predictions with normalized coordinates.
-        s_width: Target image width.
-        s_height: Target image height.
+        points_dict (dict): Annotations/predictions with normalized coords.
+        s_width (int): Target image width.
+        s_height (int): Target image height.
 
     Returns:
-        Dictionary with pixel-scaled points.
+        dict: Dictionary with pixel-scaled points.
     """
     line_dict = {}
     for line_class, points in points_dict.items():

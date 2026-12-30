@@ -13,7 +13,16 @@ def unnormalize_image(
     mean: list[float] = SOCCERNET_MEAN,
     std: list[float] = SOCCERNET_STD,
 ) -> np.ndarray:
-    """Unnormalize (3, H, W) tensor to (H, W, 3) float image in [0, 1]."""
+    """Unnormalize (3, H, W) tensor to (H, W, 3) float RGB image in [0, 1].
+
+    Args:
+        image (torch.Tensor): Normalized RGB image tensor of shape (3, H, W).
+        mean (list[float]): Per-channel normalization mean.
+        std (list[float]): Per-channel normalization std.
+
+    Returns:
+        np.ndarray: Float RGB image array of shape (H, W, 3) in [0, 1].
+    """
     m = torch.tensor(mean, device=image.device, dtype=image.dtype).view(
         3, 1, 1
     )
@@ -59,13 +68,16 @@ def plot_prediction_overlays(
     """Plot GT points vs predicted peaks on up to ``max_samples`` images.
 
     Args:
-        images: ``(B, 3, H, W)`` normalized image tensor.
-        probs: ``(B, C, H_hm, W_hm)`` foreground channel probabilities.
-        points: ``(B, C, P, 2)`` normalized GT coordinates.
-        mask: ``(B, C, P)`` boolean validity mask.
-        conf_threshold: Minimum peak probability to draw a prediction.
-        frame_ids: Optional list of frame IDs for subplot titles.
-        max_samples: Maximum number of frames to include.
+        images (torch.Tensor): ``(B, 3, H, W)`` normalized RGB image tensor.
+        probs (torch.Tensor): ``(B, C, H_hm, W_hm)`` foreground probabilities.
+        points (torch.Tensor): ``(B, C, P, 2)`` normalized GT coordinates.
+        mask (torch.Tensor): ``(B, C, P)`` boolean validity mask.
+        conf_threshold (float): Minimum peak probability to draw a prediction.
+        frame_ids (list[str] | None): Optional frame IDs for subplot titles.
+        max_samples (int): Maximum number of frames to include.
+
+    Returns:
+        plt.Figure: Matplotlib figure containing the prediction overlays.
     """
     n = min(max_samples, images.shape[0])
     cols = min(2, n)

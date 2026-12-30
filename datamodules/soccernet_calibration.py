@@ -85,7 +85,14 @@ class SoccerNetCalibrationDataset(Dataset):
 
 
 def collate_polylines(batch: list[dict]) -> dict:
-    """Pads polylines to (B, C, P, 2) with a (B, C, P) validity mask."""
+    """Pad polylines to ``(B, C, P, 2)`` with a ``(B, C, P)`` validity mask.
+
+    Args:
+        batch (list[dict]): List of sample dicts from the dataset.
+
+    Returns:
+        dict: Collated dict with ``image``, ``points``, ``mask``, ``frame_id``.
+    """
     max_points = max(1, max(len(p) for s in batch for p in s["polylines"]))
     points = torch.zeros(len(batch), len(VALID_CLASSES), max_points, 2)
     mask = torch.zeros(

@@ -14,13 +14,13 @@ def get_polylines(
     """Project 3D pitch elements into 2D image polylines.
 
     Args:
-        camera_annotation: Camera parameters in JSON/dict format.
-        width: Image width for evaluation.
-        height: Image height for evaluation.
-        sampling_factor: Distance in meters between sampled pitch points.
+        camera_annotation (dict): Camera parameters in JSON/dict format.
+        width (int): Image width for evaluation.
+        height (int): Image height for evaluation.
+        sampling_factor (float): Distance in meters between sampled points.
 
     Returns:
-        Dictionary mapping observed line classes to lists of 2D points.
+        dict: Dictionary mapping observed line classes to lists of 2D points.
     """
     cam = Camera(width, height)
     cam.from_json_parameters(camera_annotation)
@@ -104,11 +104,11 @@ def distance_to_polyline(
     """Compute Euclidean distance between a 2D point and a polyline.
 
     Args:
-        point: 2D point dict with ``x`` and ``y`` keys.
-        polyline: List of 2D point dicts.
+        point (dict[str, float]): 2D point dict with ``x`` and ``y`` keys.
+        polyline (list[dict[str, float]]): List of 2D point dicts.
 
     Returns:
-        Minimum distance from the point to the polyline.
+        float: Minimum distance from the point to the polyline.
     """
     if 0 < len(polyline) < 2:
         dist = distance(point, polyline[0])
@@ -159,12 +159,13 @@ def evaluate_camera_prediction(
     reprojection errors (L2 distance from each GT point to the projected line).
 
     Args:
-        projected_lines: Dict mapping line class to projected points.
-        groundtruth_lines: Dict mapping line class to annotated points.
-        threshold: Pixel distance distinguishing good matches from bad ones.
+        projected_lines (dict): Line classes mapped to projected points.
+        groundtruth_lines (dict): Line classes mapped to annotated points.
+        threshold (float): Pixel distance distinguishing good from bad matches.
 
     Returns:
-        Tuple of ``(confusion_mat, per_class_confusion, dict_errors)``.
+        tuple[np.ndarray, dict[str, np.ndarray], dict[str, list[float]]]:
+            ``(confusion_mat, per_class_confusion, dict_errors)``.
     """
     global_confusion_mat = np.zeros((2, 2), dtype=np.float32)
     per_class_confusion = {}

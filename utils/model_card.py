@@ -74,21 +74,22 @@ def create_model_card(
     """Build a HuggingFace ModelCard from calibration evaluation results.
 
     Args:
-        model_name: Short model identifier (e.g. "hrnetv2_w48_sportlight").
-        dataset: Dataset name (e.g. "soccernet-calibration-2023").
-        pipeline_tag: HuggingFace pipeline tag (e.g. "keypoint-detection").
-        config: Pydantic TrainConfig used for the run.
-        test_metrics: Dict of logged metric names to scalar values (e.g. from
-            ``KeypointL2Metric`` or ``EvalAIMetric`` ``compute_summary()``).
-        val_metrics: Optional dict of validation metrics from the best
-            checkpoint.
-        erf_metrics: Optional dict of Effective Receptive Field summary
-            metrics per pyramid stride.
-        wandb_url: Optional WandB run URL for linking to training logs.
-        calibration_threshold_px: Optional reprojection threshold in pixels.
+        model_name (str): Short model identifier (e.g. "hrnet_w48.ms_in1k").
+        dataset (str): Dataset name (e.g. "sn-calibration-2023").
+        pipeline_tag (str): HuggingFace pipeline tag (e.g.
+            "keypoint-detection").
+        config (TrainConfig): Pydantic TrainConfig used for the run.
+        test_metrics (dict[str, float]): Logged test metrics dict.
+        val_metrics (dict[str, float] | None): Optional validation metrics
+            from the best checkpoint.
+        erf_metrics (dict[str, float] | None): Optional Effective Receptive
+            Field summary metrics per pyramid stride.
+        wandb_url (str | None): Optional WandB run URL for training logs.
+        calibration_threshold_px (float | None): Optional reprojection
+            threshold in pixels.
 
     Returns:
-        ModelCard ready to push to the HuggingFace Hub.
+        ModelCard: Card ready to push to the HuggingFace Hub.
     """
     eval_results: list[EvalResult] = []
     for key, value in test_metrics.items():

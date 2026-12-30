@@ -146,12 +146,14 @@ class SoccerPitch:
     GOAL_HEIGHT = 2.44
     GOAL_LENGTH = 7.32
 
-    def __init__(self, pitch_length=105.0, pitch_width=68.0):
+    def __init__(
+        self, pitch_length: float = 105.0, pitch_width: float = 68.0
+    ) -> None:
         """Initialize 3D coordinates of all elements of the soccer pitch.
 
         Args:
-            pitch_length: FIFA rules allow length in [90, 120] meters.
-            pitch_width: FIFA rules allow width in [45, 90] meters.
+            pitch_length (float): FIFA rules allow length in [90, 120] meters.
+            pitch_width (float): FIFA rules allow width in [45, 90] meters.
         """
         self.PITCH_LENGTH = pitch_length
         self.PITCH_WIDTH = pitch_width
@@ -702,7 +704,12 @@ class SoccerPitch:
             "BL_16M_LINE_AND_PENALTY_ARC_INTERSECTION",
         )
 
-    def points(self):
+    def points(self) -> list[np.ndarray]:
+        """Return list of all 3D pitch keypoint coordinates.
+
+        Returns:
+            list[np.ndarray]: 3D world coordinates for each pitch landmark.
+        """
         return [
             self.center_mark,
             self.halfway_and_bottom_touch_line_mark,
@@ -745,15 +752,17 @@ class SoccerPitch:
             self.right_goal_bottom_right_post,
         ]
 
-    def sample_field_points(self, dist=0.1, dist_circles=0.2):
+    def sample_field_points(
+        self, dist: float = 0.1, dist_circles: float = 0.2
+    ) -> dict[str, list[np.ndarray]]:
         """Sample each pitch element every ``dist`` meters.
 
         Args:
-            dist: Distance in meters between sampled points on lines.
-            dist_circles: Distance in meters between points on circles.
+            dist (float): Distance in meters between sampled points on lines.
+            dist_circles (float): Distance in meters between circle points.
 
         Returns:
-            Dictionary mapping each element class to sampled 3D points.
+            dict[str, list[np.ndarray]]: Element class -> sampled 3D points.
         """
         polylines = {}
         center = self.point_dict["CENTER_MARK"]
@@ -879,14 +888,14 @@ class SoccerPitch:
                 polylines[key] = polyline
         return polylines
 
-    def get_2d_homogeneous_line(self, line_name):
+    def get_2d_homogeneous_line(self, line_name: str) -> np.ndarray | None:
         """Return 2D homogeneous line coefficients for pitch-plane lines.
 
         Args:
-            line_name: Name of the pitch line class.
+            line_name (str): Name of the pitch line class.
 
         Returns:
-            Array containing the three homogeneous line coefficients, or None.
+            np.ndarray | None: Homogeneous line coefficients, or None.
         """
         # ensure line in football pitch plane
         if (
