@@ -5,6 +5,12 @@ from torch.nn import functional as F
 
 from .model import ModelImplem
 
+HRNET_BACKBONES = {
+    "hrnet_w18": "hrnet_w18.ms_in1k",
+    "hrnet_w32": "hrnet_w32.ms_in1k",
+    "hrnet_w48": "hrnet_w48.ms_in1k",
+}
+
 
 def validate_timm_backbone(
     backbone: str,
@@ -58,6 +64,7 @@ def validate_timm_backbone(
 class TimmHeatmap(
     ModelImplem,
     pipeline_tag="camera-calibration",
+    tags=["arxiv:2410.07401", "arxiv:2404.08401"],
 ):
     """Generic multi-scale fusion heatmap head for hierarchical timm models.
 
@@ -89,6 +96,8 @@ class TimmHeatmap(
         )
         reductions = list(self.backbone.feature_info.reduction())
         channels = list(self.backbone.feature_info.channels())
+        # Fuse all stages with reduction >= output_stride.
+        # TODO: optional stride-2 upsample + stem skip (NBJW / PnLCalib)
         self.stage_indices = [
             i for i, r in enumerate(reductions) if r >= output_stride
         ]

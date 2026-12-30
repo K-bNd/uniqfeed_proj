@@ -2,12 +2,12 @@ from abc import ABC, abstractmethod
 
 import torch
 from huggingface_hub import PyTorchModelHubMixin
-from pytorch_lightning import LightningModule
+from torch import nn
 
 
 class ModelImplem(
     ABC,
-    LightningModule,
+    nn.Module,
     PyTorchModelHubMixin,
     license="mit",
     repo_url="https://github.com/K-bNd/cv_101",
@@ -26,7 +26,9 @@ class ModelImplem(
             pipeline_tag="image-classification",
             tags=["arxiv:1234.56789"],
         ):
-            def __init__(self, in_channels: int = 3, num_classes: int = 10) -> None:
+            def __init__(
+                self, in_channels: int = 3, num_classes: int = 10
+            ) -> None:
                 super().__init__()
                 ...
 
