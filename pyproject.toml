@@ -32,10 +32,12 @@ dev = [
 line-length = 79
 
 [tool.ruff.lint]
-# Add the `line-too-long` rule to the enforced rule set. By default, Ruff omits rules that
-# overlap with the use of a formatter, like Black, but we can override this behavior by
-# explicitly adding the rule.
-extend-select = ["E501"]
+# Add `line-too-long` and Google-style `pydocstyle` rules.
+extend-select = ["E501", "D"]
+ignore = ["D100", "D102", "D104", "D105", "D107"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [[tool.uv.index]]
 name = "pytorch-cu128"
