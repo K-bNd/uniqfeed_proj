@@ -1,11 +1,4 @@
-import argparse
-import json
-import os
-import sys
-
-import matplotlib.pyplot as plt
 import numpy as np
-from tqdm import tqdm
 
 from datamodules.soccerpitch import SYMETRIC_CLASSES
 
@@ -45,20 +38,19 @@ def evaluate_detection_prediction(
     detected_lines: dict, groundtruth_lines: dict, threshold=2.0
 ):
     """
-    Evaluates the prediction of extremities. The extremities associated to a class are unordered.
-    The extremities of the "Circle central" element is not well-defined for this task, thus this class is ignored.
-    Computes confusion matrices for a level of precision specified by the threshold.
-    A groundtruth extremity point is correctly classified if it lies at less than threshold pixels from the
-    corresponding extremity point of the prediction of the same class.
-    Computes also the euclidian distance between each predicted extremity and its closest groundtruth extremity,
-    when both the groundtruth and the prediction contain the element class.
+    Evaluate predicted line extremities (unordered per class).
+
+    "Circle central" has no well-defined extremities and is ignored. A GT
+    extremity is correct if within `threshold` pixels of the matching
+    predicted extremity. Also computes Euclidean distances when both GT and
+    prediction contain the class.
 
     Args:
-        detected_lines (dict): dictionary of detected lines classes as keys and associated predicted extremities as values
-        groundtruth_lines (dict): dictionary of annotated lines classes as keys and associated annotated points as values
-        threshold (float): distance in pixels that distinguishes good matches from bad ones
+        detected_lines (dict): detected line classes -> predicted extremities.
+        groundtruth_lines (dict): annotated line classes -> annotated points.
+        threshold (float): pixel distance threshold for good matches.
     Returns:
-        Confusion matrix, per class confusion matrix & per class localization errors
+        confusion matrix, per-class confusion matrix, per-class errors dict.
     """
     confusion_mat = np.zeros((2, 2), dtype=np.float32)
     per_class_confusion = {}
@@ -139,7 +131,7 @@ def scale_points(points_dict: dict, s_width: int, s_height: int) -> dict:
     """
     Scale points by s_width and s_height factors
     Args:
-        points_dict (dict): dictionary of annotations/predictions with normalized point values
+        points_dict (dict): annotations/predictions with normalized coords.
         s_width (int): width scaling factor
         s_height (int): height scaling factor
     Returns:
@@ -157,192 +149,3 @@ def scale_points(points_dict: dict, s_width: int, s_height: int) -> dict:
         if len(scaled_points):
             line_dict[line_class] = scaled_points
     return line_dict
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Test")
-
-    parser.add_argument(
-        "-s",
-        "--soccernet",
-        default="./annotations",
-        type=str,
-        help="Path to the SoccerNet-V3 dataset folder",
-    )
-    parser.add_argument(
-        "-p",
-        "--prediction",
-        default="./results_bis",
-        required=False,
-        type=str,
-        help="Path to the prediction folder",
-    )
-    parser.add_argument(
-        "-t",
-        "--threshold",
-        default=10,
-        required=False,
-        type=int,
-        help="Accuracy threshold in pixels",
-    )
-    parser.add_argument(
-        "--split",
-        required=False,
-        type=str,
-        default="test",
-        help="Select the split of data",
-    )
-    parser.add_argument(
-        "--resolution_width",
-        required=False,
-        type=int,
-        default=960,
-        help="width resolution of the images",
-    )
-    parser.add_argument(
-        "--resolution_height",
-        required=False,
-        type=int,
-        default=540,
-        help="height resolution of the images",
-    )
-    args = parser.parse_args()
-
-    accuracies = []
-    precisions = []
-    recalls = []
-    dict_errors = {}
-    per_class_confusion_dict = {}
-
-    dataset_dir = os.path.join(args.soccernet, args.split)
-    if not os.path.exists(dataset_dir):
-        print("Invalid dataset path !")
-        sys.exit(-1)
-
-    annotation_files = [f for f in os.listdir(dataset_dir) if ".json" in f]
-
-    with tqdm(
-        enumerate(annotation_files), total=len(annotation_files), ncols=160
-    ) as t:
-        for i, annotation_file in t:
-            frame_index = annotation_file.split(".")[0]
-            annotation_file = os.path.join(
-                args.soccernet, args.split, annotation_file
-            )
-            prediction_file = os.path.join(
-                args.prediction, args.split, f"extremities_{frame_index}.json"
-            )
-
-            if not os.path.exists(prediction_file):
-                accuracies.append(0.0)
-                precisions.append(0.0)
-                recalls.append(0.0)
-                continue
-
-            with open(annotation_file, "r") as f:
-                line_annotations = json.load(f)
-
-            with open(prediction_file, "r") as f:
-                predictions = json.load(f)
-
-            predictions = scale_points(
-                predictions, args.resolution_width, args.resolution_height
-            )
-            line_annotations = scale_points(
-                line_annotations, args.resolution_width, args.resolution_height
-            )
-
-            img_prediction = predictions
-            img_groundtruth = line_annotations
-            confusion1, per_class_conf1, reproj_errors1 = (
-                evaluate_detection_prediction(
-                    img_prediction, img_groundtruth, args.threshold
-                )
-            )
-            confusion2, per_class_conf2, reproj_errors2 = (
-                evaluate_detection_prediction(
-                    img_prediction,
-                    mirror_labels(img_groundtruth),
-                    args.threshold,
-                )
-            )
-
-            accuracy1, accuracy2 = 0.0, 0.0
-            if confusion1.sum() > 0:
-                accuracy1 = confusion1[0, 0] / confusion1.sum()
-
-            if confusion2.sum() > 0:
-                accuracy2 = confusion2[0, 0] / confusion2.sum()
-
-            if accuracy1 > accuracy2:
-                accuracy = accuracy1
-                confusion = confusion1
-                per_class_conf = per_class_conf1
-                reproj_errors = reproj_errors1
-            else:
-                accuracy = accuracy2
-                confusion = confusion2
-                per_class_conf = per_class_conf2
-                reproj_errors = reproj_errors2
-
-            accuracies.append(accuracy)
-            if confusion[0, :].sum() > 0:
-                precision = confusion[0, 0] / (confusion[0, :].sum())
-                precisions.append(precision)
-            if (confusion[0, 0] + confusion[1, 0]) > 0:
-                recall = confusion[0, 0] / (confusion[0, 0] + confusion[1, 0])
-                recalls.append(recall)
-
-            for line_class, errors in reproj_errors.items():
-                if line_class in dict_errors:
-                    dict_errors[line_class].extend(errors)
-                else:
-                    dict_errors[line_class] = errors
-
-            for line_class, confusion_mat in per_class_conf.items():
-                if line_class in per_class_confusion_dict:
-                    per_class_confusion_dict[line_class] += confusion_mat
-                else:
-                    per_class_confusion_dict[line_class] = confusion_mat
-
-    mRecall = np.mean(recalls)
-    sRecall = np.std(recalls)
-    medianRecall = np.median(recalls)
-    print(
-        f" On SoccerNet {args.split} set, recall mean value : {mRecall * 100:2.2f}% with standard deviation of {sRecall * 100:2.2f}% and median of {medianRecall * 100:2.2f}%"
-    )
-
-    mPrecision = np.mean(precisions)
-    sPrecision = np.std(precisions)
-    medianPrecision = np.median(precisions)
-    print(
-        f" On SoccerNet {args.split} set, precision mean value : {mPrecision * 100:2.2f}% with standard deviation of {sPrecision * 100:2.2f}% and median of {medianPrecision * 100:2.2f}%"
-    )
-
-    mAccuracy = np.mean(accuracies)
-    sAccuracy = np.std(accuracies)
-    medianAccuracy = np.median(accuracies)
-    print(
-        f" On SoccerNet {args.split} set, accuracy mean value : {mAccuracy * 100:2.2f}% with standard deviation of {sAccuracy * 100:2.2f}% and median of {medianAccuracy * 100:2.2f}%"
-    )
-
-    for line_class, confusion_mat in per_class_confusion_dict.items():
-        class_accuracy = confusion_mat[0, 0] / confusion_mat.sum()
-        class_recall = confusion_mat[0, 0] / (
-            confusion_mat[0, 0] + confusion_mat[1, 0]
-        )
-        class_precision = confusion_mat[0, 0] / (
-            confusion_mat[0, 0] + confusion_mat[0, 1]
-        )
-        print(
-            f"For class {line_class}, accuracy of {class_accuracy * 100:2.2f}%, precision of {class_precision * 100:2.2f}%  and recall of {class_recall * 100:2.2f}%"
-        )
-
-    for k, v in dict_errors.items():
-        fig, ax1 = plt.subplots(figsize=(11, 8))
-        ax1.hist(v, bins=30, range=(0, 60))
-        ax1.set_title(k)
-        ax1.set_xlabel("Errors in pixel")
-        os.makedirs("./results/", exist_ok=True)
-        plt.savefig(f"./results/{k}_detection_error.png")
-        plt.close(fig)

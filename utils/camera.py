@@ -73,8 +73,6 @@ def rotation_matrix_to_pan_tilt_roll(rotation: np.ndarray):
         sign_second_tilt * orientation[2, 1],
     )
 
-    # print(f"first solution {first_pan*180./np.pi}, {first_tilt*180./np.pi}, {first_roll*180./np.pi}")
-    # print(f"second solution {second_pan*180./np.pi}, {second_tilt*180./np.pi}, {second_roll*180./np.pi}")
     if np.fabs(first_roll) < np.fabs(second_roll):
         return first_pan, first_tilt, first_roll
     return second_pan, second_tilt, second_roll
@@ -112,28 +110,32 @@ class Camera:
         self.yfocal_length = 1
         self.principal_point = (self.image_width / 2, self.image_height / 2)
 
-    def solve_pnp(self, point_matches):
+    def solve_pnp(self, point_matches) -> bool:
         """
-        With a known calibration matrix, this method can be used in order to retrieve rotation and translation camera
-        parameters.
+        With a known calibration matrix, retrieve rotation and translation
+        camera parameters.
         Args:
-            point_matches: A list of pairs of 3D-2D point matches .
+            point_matches: A list of pairs of 3D-2D point matches.
+        Returns:
+            True if solvePnPRansac succeeded, False otherwise.
         """
         target_pts = np.array([pt[0] for pt in point_matches])
         src_pts = np.array([pt[1] for pt in point_matches])
-        _, rvec, t, _inliers = cv.solvePnPRansac(
+        success, rvec, t, _inliers = cv.solvePnPRansac(
             target_pts, src_pts, self.calibration, None
         )
+        if not success or rvec is None or t is None:
+            return False
         self.rotation, _ = cv.Rodrigues(rvec)
         self.position = -np.transpose(self.rotation) @ t.flatten()
+        return True
 
     def refine_camera(self, pointMatches):
         """
-        Once that there is a minimal set of initial camera parameters (calibration, rotation and position roughly known),
-        this method can be used to refine the solution using a non-linear optimization procedure.
+        Given initial camera parameters (calibration, rotation, and position),
+        refine the solution using non-linear optimization.
         Args:
-            pointMatches:  A list of pairs of 3D-2D point matches .
-
+            pointMatches: A list of pairs of 3D-2D point matches.
         """
         rvec, _ = cv.Rodrigues(self.rotation)
         target_pts = np.array([pt[0] for pt in pointMatches])
@@ -153,14 +155,12 @@ class Camera:
 
     def from_homography(self, homography):
         """
-        This method initializes the essential camera parameters from the homography between the world plane of the pitch
-        and the image. It is based on the extraction of the calibration matrix from the homography (Algorithm 8.2 of
-        Multiple View Geometry in computer vision, p225), then using the relation between the camera parameters and the
-        same homography, we extract rough rotation and position estimates (Example 8.1 of Multiple View Geometry in
-        computer vision, p196).
+        Initialize essential camera parameters from the homography between the
+        world plane of the pitch and the image (Hartley & Zisserman, Algorithm
+        8.2 p225 and Example 8.1 p196).
         Args:
-            homography: The homography that captures the transformation between the 3D flat model of the soccer pitch
-         and its image.
+            homography: Homography mapping the 3D flat soccer pitch model to
+                its image.
         """
         success, _ = self.estimate_calibration_matrix_from_plane_homography(
             homography
@@ -216,7 +216,7 @@ class Camera:
         """
         Loads camera parameters from dictionary.
         Args:
-            calib_json_object (dict): the dictionary containing camera parameters.
+            calib_json_object (dict): dictionary with camera parameters.
         """
         self.principal_point = calib_json_object["principal_point"]
         self.image_width = 2 * self.principal_point[0]
@@ -236,31 +236,6 @@ class Camera:
         pan = calib_json_object["pan_degrees"] * np.pi / 180.0
         tilt = calib_json_object["tilt_degrees"] * np.pi / 180.0
         roll = calib_json_object["roll_degrees"] * np.pi / 180.0
-
-        self.rotation = np.array(
-            [
-                [
-                    -np.sin(pan) * np.sin(roll) * np.cos(tilt)
-                    + np.cos(pan) * np.cos(roll),
-                    np.sin(pan) * np.cos(roll)
-                    + np.sin(roll) * np.cos(pan) * np.cos(tilt),
-                    np.sin(roll) * np.sin(tilt),
-                ],
-                [
-                    -np.sin(pan) * np.cos(roll) * np.cos(tilt)
-                    - np.sin(roll) * np.cos(pan),
-                    -np.sin(pan) * np.sin(roll)
-                    + np.cos(pan) * np.cos(roll) * np.cos(tilt),
-                    np.sin(tilt) * np.cos(roll),
-                ],
-                [
-                    np.sin(pan) * np.sin(tilt),
-                    -np.sin(tilt) * np.cos(pan),
-                    np.cos(tilt),
-                ],
-            ],
-            dtype="float",
-        )
 
         self.rotation = np.transpose(
             pan_tilt_roll_to_orientation(pan, tilt, roll)
@@ -319,7 +294,7 @@ class Camera:
         self, point3D: np.ndarray, distort: bool = True
     ) -> np.ndarray:
         """
-        Uses current camera parameters to predict where a 3D point is seen by the camera.
+        Predict where a 3D point in world coordinates is seen by the camera.
         Args:
             point3D: The 3D point in world coordinates.
             distort: optional parameter to allow projection without distortion.
@@ -420,10 +395,10 @@ class Camera:
 
     def draw_colorful_pitch(self, image, palette: dict):
         """
-        Draws all the lines of the pitch on the image, each line color is specified by the palette argument.
+        Draw pitch lines on the image using colors specified by palette.
         Args:
-            image:
-            palette: dictionary associating line classes names with their BGR color.
+            image: cv image
+            palette: dict mapping line class names to their BGR color.
         Returns:
             modified image
         """
@@ -459,12 +434,11 @@ class Camera:
         self, homography: np.ndarray
     ):
         """
-        This method initializes the calibration matrix from the homography between the world plane of the pitch
-        and the image. It is based on the extraction of the calibration matrix from the homography (Algorithm 8.2 of
-        Multiple View Geometry in computer vision, p225). The extraction is sensitive to noise, which is why we keep the
-        principal point in the middle of the image rather than using the one extracted by this method.
+        Initialize the calibration matrix from the homography between the
+        world plane of the pitch and the image (Hartley & Zisserman, Algorithm
+        8.2, p225). Keeps the principal point centered due to estimation noise.
         Args:
-            homography (np.ndarray): homography between the world plane of the pitch and the image
+            homography (np.ndarray): homography from pitch plane to image.
         """
         H = np.reshape(homography, (9,))
         A = np.zeros((5, 6))
@@ -510,9 +484,8 @@ class Camera:
 
         self.xfocal_length = K[0, 0]
         self.yfocal_length = K[1, 1]
-        # the principal point estimated by this method is very noisy, better keep it in the center of the image
+        # Estimated principal point is noisy; keep it centered in the image.
         self.principal_point = (self.image_width / 2, self.image_height / 2)
-        # self.principal_point = (K[0,2], K[1,2])
         self.calibration = np.array(
             [
                 [self.xfocal_length, 0, self.principal_point[0]],
