@@ -4,5 +4,17 @@ num_keypoints: 26
 background: true
 batch_size: 8
 base_batch_size: 8
-linear_scaling_lr: False
+linear_scaling_lr: false
+epochs: 50
+start_lr: 3.0e-4
+base_lr: 3.0e-4
+min_lr: 1.0e-6
+backbone_lr_mult: 0.1
+warmup_ratio: 0.05
+optimizer: 'AdamW'
+optimizer_params:
+  weight_decay: 1.0e-2
 lr_scheduler: 'cosine'
+gradient_clip_val: 1.0
+precision: 'bf16-mixed'
+use_compile: true

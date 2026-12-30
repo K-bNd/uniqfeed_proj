@@ -9,21 +9,26 @@ class TrainConfig(BaseModel):
     num_classes: int = 10
     in_channels: int = 3
     batch_size: int = 512
-    start_lr: float = 0.1
-    base_lr: float = 0.1
-    base_batch_size: int = 256
+    start_lr: float = 3e-4
+    base_lr: float = 3e-4
+    min_lr: float = 1e-6
+    backbone_lr_mult: float = 0.1
+    warmup_ratio: float = 0.05
+    base_batch_size: int = 8
     linear_scaling_lr: bool = False
-    epochs: int = 300
+    epochs: int = 50
     early_stopping: bool = False
     early_stopping_patience: int = 5
     plateau_patience: int = 8
     plateau_factor: float = 0.5
     num_workers: int = 4
     optimizer: Literal["Adam", "AdamW", "SGD"] = "AdamW"
-    optimizer_params: dict = {}
+    optimizer_params: dict = {"weight_decay": 1e-2}
     lr_scheduler: Literal["step", "cosine", "plateau"] = "cosine"
     lr_scheduler_params: dict = {}
-    gradient_clip_val: float = 0.0
+    gradient_clip_val: float = 1.0
+    precision: str = "bf16-mixed"
+    use_compile: bool = False
     use_bce: bool = False
 
 
