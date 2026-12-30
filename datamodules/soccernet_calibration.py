@@ -88,7 +88,7 @@ class SoccerNetCalibrationDataModule(L.LightningDataModule):
     def __init__(
         self,
         config: CalibrationTrainConfig,
-        data_dir: str = "SoccerNet/SN-Calibration-2023",
+        data_dir: str = REPO_ID,
     ):
         self.config = config
         self.data_dir = Path(data_dir)
