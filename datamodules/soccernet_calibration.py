@@ -1,16 +1,87 @@
 import json
-import os
-import sys
+import zipfile
+from pathlib import Path
 
 import huggingface_hub
 import lightning as L
 import torch
-from datasets import load_dataset
-from torch.utils.data import DataLoader
+from huggingface_hub import hf_hub_download
+from torch.utils.data import DataLoader, Dataset
+from torchcodec.decoders import decode_image  # pyright: ignore[reportPrivateImportUsage]
 from torchvision.transforms import v2
 
 from configs.config_models import CalibrationTrainConfig
-from datamodules.soccerpitch import SOCCERNET_MEAN, SOCCERNET_STD
+from datamodules.soccerpitch import (
+    CLASS_TO_IDX,
+    IGNORED_CLASSES,
+    LINES_CLASSES,
+    SOCCERNET_MEAN,
+    SOCCERNET_STD,
+)
+
+REPO_ID = "SoccerNet/SN-Calibration-2023"
+
+
+class SoccerNetCalibrationDataset(Dataset):
+    def __init__(self, split_dir: Path, transform: v2.Transform):
+        self.images = sorted(split_dir.rglob("*.jpg"))
+        if not self.images:
+            raise FileNotFoundError(f"No .jpg frames under {split_dir}")
+
+        missing = [
+            p for p in self.images if not p.with_suffix(".json").exists()
+        ]
+        if missing:
+            raise FileNotFoundError(
+                f"{len(missing)} frames lack annotations, e.g. {missing[0]}"
+            )
+        self.transform = transform
+
+    def __len__(self) -> int:
+        return len(self.images)
+
+    def __getitem__(self, index: int) -> dict:
+        path = self.images[index]
+        image = decode_image(str(path), mode="RGB")
+        annotation = json.loads(path.with_suffix(".json").read_text())
+
+        # One (N, 2) tensor per class, N = 0 if the class is not visible.
+        # Coordinates are normalized, so resizing does not change them.
+        polylines = [torch.zeros((0, 2)) for _ in LINES_CLASSES]
+        for name, points in annotation.items():
+            if name in IGNORED_CLASSES or not points:
+                continue
+            polylines[CLASS_TO_IDX[name]] = torch.tensor(
+                [[p["x"], p["y"]] for p in points], dtype=torch.float32
+            )
+
+        return {
+            "image": self.transform(image),
+            "polylines": polylines,
+            "frame_id": path.stem,
+        }
+
+
+def collate_polylines(batch: list[dict]) -> dict:
+    """Pads polylines to (B, C, P, 2) with a (B, C, P) validity mask."""
+    max_points = max(1, max(len(p) for s in batch for p in s["polylines"]))
+    points = torch.zeros(len(batch), len(LINES_CLASSES), max_points, 2)
+    mask = torch.zeros(
+        len(batch), len(LINES_CLASSES), max_points, dtype=torch.bool
+    )
+
+    for b, sample in enumerate(batch):
+        for c, polyline in enumerate(sample["polylines"]):
+            n = len(polyline)
+            points[b, c, :n] = polyline
+            mask[b, c, :n] = True
+
+    return {
+        "image": torch.stack([s["image"] for s in batch]),
+        "points": points,
+        "mask": mask,
+        "frame_id": [s["frame_id"] for s in batch],
+    }
 
 
 class SoccerNetCalibrationDataModule(L.LightningDataModule):
@@ -19,8 +90,9 @@ class SoccerNetCalibrationDataModule(L.LightningDataModule):
         config: CalibrationTrainConfig,
         data_dir: str = "SoccerNet/SN-Calibration-2023",
     ):
-        self.data_dir = data_dir
         self.config = config
+        self.data_dir = Path(data_dir)
+        self.datasets: dict[str, SoccerNetCalibrationDataset] = {}
 
         self.transform = v2.Compose(
             [
@@ -34,158 +106,52 @@ class SoccerNetCalibrationDataModule(L.LightningDataModule):
             ]
         )
 
-        dataset_dir = os.path.join(datasetpath, split)
-        if not os.path.exists(dataset_dir):
-            print("Invalid dataset path !")
-            sys.exit(-1)
-
-        frames = [f for f in os.listdir(dataset_dir) if ".jpg" in f]
-
-        self.data = []
-        self.n_samples = 0
-        for frame in frames:
-            frame_index = frame.split(".")[0]
-            annotation_file = os.path.join(dataset_dir, f"{frame_index}.json")
-            if not os.path.exists(annotation_file):
-                continue
-            with open(annotation_file, "r") as f:
-                groundtruth_lines = json.load(f)
-            img_path = os.path.join(dataset_dir, frame)
-            if groundtruth_lines:
-                self.data.append(
-                    {
-                        "image_path": img_path,
-                        "annotations": groundtruth_lines,
-                    }
-                )
-
     def prepare_data(self) -> None:
-        huggingface_hub.login(add_to_git_credential=False)
-        self.train_dataset = load_dataset(
-            "SoccerNet/SN-Calibration-2023",
-            split="train",
-            data_dir=self.data_dir,
-            token=True,
-            streaming=False,
-        ).with_format("torch")
-        self.test_dataset = load_dataset(
-            "SoccerNet/SN-Calibration-2023",
-            split="test",
-            data_dir=self.data_dir,
-            token=True,
-            streaming=False,
-        ).with_format("torch")
-        self.val_dataset = load_dataset(
-            "SoccerNet/SN-Calibration-2023",
-            split="valid",
-            data_dir=self.data_dir,
-            token=True,
-            streaming=False,
-        ).with_format("torch")
+        """Download and extract only. Do not assign state here."""
+        huggingface_hub.login()
+        for split in ("train", "valid", "test"):
+            split_dir = self.data_dir / split
+            done = split_dir / ".extracted"
+            if done.exists():
+                continue
 
-    def _apply_transforms(self, examples, transform):
-        """
-        Helper function to apply transforms to a batch of examples.
-        Handles the 'image' key provided by the HF dataset.
-        Converts images to RGB if they are not already.
-        """
-        # Check if 'image' key exists
-        if "image" not in examples:
-            raise KeyError("Expected 'image' key in the dataset examples.")
-
-        transformed_images = []
-        for img in examples["image"]:
-            try:
-                # handle RGBA images for normalization
-                rgb_img = img.convert("RGB")
-                transformed_images.append(transform(rgb_img))
-            except Exception as e:
-                print(f"Error processing image: {e}")
-                transformed_images.append(None)
-
-        # Filter out None values if any were added
-        valid_indices = [
-            i for i, img in enumerate(transformed_images) if img is not None
-        ]
-
-        if not valid_indices:
-            # Return empty tensors if no valid images processed in the batch
-            # Adjust dimensions based on your model's expected input
-            return {
-                "x": torch.empty(
-                    (0, 3, self.config.train_res, self.config.train_res)
-                ),
-                "y": torch.empty(0, dtype=torch.long),
-            }
-
-        # Stack only the valid transformed images
-        output_batch = {
-            "x": torch.stack([transformed_images[i] for i in valid_indices]),
-            # Filter labels corresponding to valid images
-            "y": torch.tensor(
-                [examples["label"][i] for i in valid_indices], dtype=torch.long
-            ),
-        }
-        return output_batch
-
-    def setup(self, stage: str | None = None):
-        """
-        Loads the dataset splits and applies transforms.
-        Called automatically by PyTorch Lightning.
-        """
-        print(f"Setting up data for stage: {stage}")
-        try:
-            if stage == "fit":
-                self.train_dataset.set_transform(
-                    lambda x: self._apply_transforms(x, self.transform)
-                )
-                self.val_dataset.set_transform(
-                    lambda x: self._apply_transforms(x, self.transform)
-                )
-
-            if stage == "test":
-                # Use streaming=True for IterableDataset behavior
-                self.test_dataset.set_transform(
-                    lambda x: self._apply_transforms(x, self.transform)
-                )
-
-        except Exception as e:
-            print(f"""ERROR loading dataset: {e}
-            Potential Issues & Solutions:
-                1. Authentication: Did you run `huggingface-cli login`?
-                2. Network: Check your internet connection.
-                3. Cache Issues: Try clearing the cache dir specified ?
-
-            """)
-            raise  # Re-raise the exception after printing help
-
-    def train_dataloader(self):
-        if self.train_dataset is None:
-            raise RuntimeError(
-                "Train dataset not initialized. Run setup() first."
+            # Uses HF_TOKEN or the token saved by `hf auth login`.
+            archive = hf_hub_download(
+                repo_id=REPO_ID, filename=f"{split}.zip", repo_type="dataset"
             )
-        return DataLoader(
-            self.train_dataset,
-            batch_size=self.config.batch_size,
-            num_workers=self.config.num_workers,
-            pin_memory=True,  # Usually good for GPU training
-            persistent_workers=self.config.num_workers > 0,
-        )
+            with zipfile.ZipFile(archive) as zf:
+                zf.extractall(split_dir)
+            done.touch()  # written last, so a partial extract is redone
 
-    def val_dataloader(self):
+    def setup(self, stage: str | None = None) -> None:
+        splits = {
+            "fit": ("train", "valid"),
+            "validate": ("valid",),
+            "test": ("test",),
+            None: ("train", "valid", "test"),
+        }[stage]
+        for split in splits:
+            self.datasets[split] = SoccerNetCalibrationDataset(
+                self.data_dir / split, self.transform
+            )
+
+    def _loader(self, split: str, train: bool = False) -> DataLoader:
         return DataLoader(
-            self.val_dataset,
+            self.datasets[split],
             batch_size=self.config.batch_size,
+            shuffle=train,
+            drop_last=train,
             num_workers=self.config.num_workers,
+            collate_fn=collate_polylines,
             pin_memory=True,
             persistent_workers=self.config.num_workers > 0,
         )
 
-    def test_dataloader(self):
-        return DataLoader(
-            self.test_dataset,
-            batch_size=self.config.batch_size,
-            num_workers=self.config.num_workers,
-            pin_memory=True,
-            persistent_workers=self.config.num_workers > 0,
-        )
+    def train_dataloader(self) -> DataLoader:
+        return self._loader("train", train=True)
+
+    def val_dataloader(self) -> DataLoader:
+        return self._loader("valid")
+
+    def test_dataloader(self) -> DataLoader:
+        return self._loader("test")
