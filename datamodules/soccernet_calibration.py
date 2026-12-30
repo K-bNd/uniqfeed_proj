@@ -6,7 +6,7 @@ import lightning as L
 import torch
 from huggingface_hub import hf_hub_download
 from torch.utils.data import DataLoader, Dataset
-from torchcodec.decoders import decode_image  # pyright: ignore[reportPrivateImportUsage]
+from torchvision.io import ImageReadMode, decode_image
 from torchvision.transforms import v2
 
 from configs.config_models import CalibrationTrainConfig
@@ -49,7 +49,7 @@ class SoccerNetCalibrationDataset(Dataset):
 
     def __getitem__(self, index: int) -> dict:
         path = self.images[index]
-        image = decode_image(str(path), mode="RGB")
+        image = decode_image(str(path), mode=ImageReadMode.RGB)
         annotation = json.loads(path.with_suffix(".json").read_text())
 
         do_hflip = (
