@@ -33,6 +33,7 @@ from yaml import FullLoader, load
 
 from configs import CalibrationTrainConfig, TrainConfig
 from utils.ema import EMACallback
+from utils.erf import compute_pyramid_erf
 from utils.model_card import create_model_card
 
 
@@ -249,6 +250,29 @@ if __name__ == "__main__":
         datamodule=datamodule,
         ckpt_path=None if args.fast_dev_run else "best",
     )
+
+    if (
+        not args.fast_dev_run
+        and is_calib
+        and args.model == "timm"
+    ):
+        import matplotlib.pyplot as plt
+        import wandb
+
+        datamodule.setup("validate")
+        _, erf_metrics, erf_fig = compute_pyramid_erf(
+            task.model,
+            datamodule.val_dataloader(),
+            num_samples=32,
+        )
+        if wandb_logger is not None:
+            wandb_logger.experiment.log(
+                {**erf_metrics, "erf/pyramid": wandb.Image(erf_fig)}
+            )
+        else:
+            for k, v in erf_metrics.items():
+                print(f"{k}: {v:.4f}")
+        plt.close(erf_fig)
 
     if args.upload_model:
         repo_id = f"{args.hf_username}/{args.model}_{args.dataset}"
