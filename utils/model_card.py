@@ -67,6 +67,8 @@ def create_model_card(
     pipeline_tag: str,
     config: TrainConfig,
     test_metrics: dict[str, float],
+    val_metrics: dict[str, float] | None = None,
+    erf_metrics: dict[str, float] | None = None,
     wandb_url: str | None = None,
     calibration_threshold_px: float | None = None,
 ) -> ModelCard:
@@ -164,8 +166,28 @@ def create_model_card(
             for k, v in keypoint_items
         )
         sections.append(
-            f"## Keypoint Detection Results\n\n"
+            f"## Test Results (Keypoint Detection)\n\n"
             f"| Metric | Value |\n|--------|-------|\n{kpt_rows}"
+        )
+
+    if val_metrics:
+        val_rows = "\n".join(
+            f"| {_label_for_metric(k)} | {_format_metric_value(v)} |"
+            for k, v in val_metrics.items()
+        )
+        sections.append(
+            f"## Validation Results (Best Checkpoint)\n\n"
+            f"| Metric | Value |\n|--------|-------|\n{val_rows}"
+        )
+
+    if erf_metrics:
+        erf_rows = "\n".join(
+            f"| `{k}` | {_format_metric_value(v)} |"
+            for k, v in erf_metrics.items()
+        )
+        sections.append(
+            f"## Effective Receptive Field (ERF)\n\n"
+            f"| Metric | Value |\n|--------|-------|\n{erf_rows}"
         )
 
     results_section = "\n\n".join(sections)
