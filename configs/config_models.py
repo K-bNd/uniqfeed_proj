@@ -16,10 +16,12 @@ class TrainConfig(BaseModel):
     epochs: int = 300
     early_stopping: bool = False
     early_stopping_patience: int = 5
+    plateau_patience: int = 8
+    plateau_factor: float = 0.5
     num_workers: int = 4
     optimizer: Literal["Adam", "AdamW", "SGD"] = "AdamW"
     optimizer_params: dict = {}
-    lr_scheduler: Literal["step", "cosine"] = "cosine"
+    lr_scheduler: Literal["step", "cosine", "plateau"] = "cosine"
     lr_scheduler_params: dict = {}
     gradient_clip_val: float = 0.0
     use_bce: bool = False
@@ -28,3 +30,7 @@ class TrainConfig(BaseModel):
 class CalibrationTrainConfig(TrainConfig):
     task: str = "calibration-2023"
     num_keypoints: int = 57
+    sigma: float = 3.0  # heatmap pixels. Points: 3, lines: 4
+    background: bool = True  # points: softmax. lines: False, sigmoid
+    conf_threshold: float = 0.1  # tune on valid
+    dist_threshold: float = 5.0  # input-image pixels
