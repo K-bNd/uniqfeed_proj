@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from tqdm import tqdm
 
-from datamodules.soccerpitch import SoccerPitch
+from datamodules.soccerpitch import SYMETRIC_CLASSES
 
 
 def distance(point1, point2):
@@ -37,7 +37,7 @@ def mirror_labels(lines_dict: dict):
     """
     mirrored_dict = {}
     for line_class, value in lines_dict.items():
-        mirrored_dict[SoccerPitch.SYMETRIC_CLASSES[line_class]] = value
+        mirrored_dict[SYMETRIC_CLASSES[line_class]] = value
     return mirrored_dict
 
 

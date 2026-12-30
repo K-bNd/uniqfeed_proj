@@ -113,11 +113,14 @@ class KeypointL2Metric(Metric):
         gt = float(self.gt_points.item())
 
         l2_val = float(self.compute().item())
-        precision = tp / (tp + fp) if tp > 0 else 0.0
-        recall = tp / (tp + fn) if tp > 0 else 0.0
+        precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+        denom_acc = tp + fp + fn
+        accuracy = tp / denom_acc if denom_acc > 0 else 0.0
 
         out: dict[str, float] = {
             f"{name_prefix}l2": l2_val,
+            f"{name_prefix}accuracy": accuracy,
             f"{name_prefix}precision": precision,
             f"{name_prefix}recall": recall,
         }
