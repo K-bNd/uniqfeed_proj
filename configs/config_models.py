@@ -4,6 +4,8 @@ from pydantic import BaseModel
 
 
 class TrainConfig(BaseModel):
+    """Base configuration shared across training tasks."""
+
     image_width: int = 640
     image_height: int = 360
     num_classes: int = 10
@@ -34,6 +36,8 @@ class TrainConfig(BaseModel):
 
 
 class CalibrationTrainConfig(TrainConfig):
+    """Configuration for SoccerNet camera calibration heatmap training."""
+
     task: str = "calibration-2023"
     num_keypoints: int = 57
     backbone: str = "hrnet_w48.ms_in1k"

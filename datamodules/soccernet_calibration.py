@@ -24,6 +24,8 @@ VALID_CLASS_TO_IDX = {name: i for i, name in enumerate(VALID_CLASSES)}
 
 
 class SoccerNetCalibrationDataset(Dataset):
+    """PyTorch dataset reading SoccerNet calibration frames and polylines."""
+
     def __init__(
         self,
         split_dir: Path,
@@ -105,6 +107,8 @@ def collate_polylines(batch: list[dict]) -> dict:
 
 
 class SoccerNetCalibrationDataModule(L.LightningDataModule):
+    """Lightning DataModule for the SoccerNet Calibration 2023 dataset."""
+
     def __init__(
         self,
         config: CalibrationTrainConfig,

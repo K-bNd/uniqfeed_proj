@@ -135,7 +135,7 @@ PALETTE = {
 
 
 class SoccerPitch:
-    """Static class variables that are specified by the rules of the game"""
+    """Static class variables specified by the rules of the game."""
 
     GOAL_LINE_TO_PENALTY_MARK = 11.0
     PENALTY_AREA_WIDTH = 40.32
@@ -147,8 +147,8 @@ class SoccerPitch:
     GOAL_LENGTH = 7.32
 
     def __init__(self, pitch_length=105.0, pitch_width=68.0):
-        """
-        Initialize 3D coordinates of all elements of the soccer pitch.
+        """Initialize 3D coordinates of all elements of the soccer pitch.
+
         Args:
             pitch_length: FIFA rules allow length in [90, 120] meters.
             pitch_width: FIFA rules allow width in [45, 90] meters.
@@ -746,11 +746,14 @@ class SoccerPitch:
         ]
 
     def sample_field_points(self, dist=0.1, dist_circles=0.2):
-        """
-        Sample each pitch element every `dist` meters.
-        :param dist: distance in meters between sampled points on lines.
-        :param dist_circles: distance in meters between points on circles.
-        :return: dict mapping element class to list of sampled 3D points.
+        """Sample each pitch element every ``dist`` meters.
+
+        Args:
+            dist: Distance in meters between sampled points on lines.
+            dist_circles: Distance in meters between points on circles.
+
+        Returns:
+            Dictionary mapping each element class to sampled 3D points.
         """
         polylines = {}
         center = self.point_dict["CENTER_MARK"]
@@ -877,10 +880,13 @@ class SoccerPitch:
         return polylines
 
     def get_2d_homogeneous_line(self, line_name):
-        """
-        For lines in the pitch lawn plane, return 2D homogeneous line coeffs.
-        :param line_name
-        :return: an array containing the three coefficients of the line
+        """Return 2D homogeneous line coefficients for pitch-plane lines.
+
+        Args:
+            line_name: Name of the pitch line class.
+
+        Returns:
+            Array containing the three homogeneous line coefficients, or None.
         """
         # ensure line in football pitch plane
         if (
