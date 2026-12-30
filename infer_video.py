@@ -237,6 +237,7 @@ def _sync_if_cuda(device: torch.device) -> None:
 
 
 def main() -> None:
+    """Stream frames from a match or video and benchmark inference."""
     parser = ArgumentParser(
         description="Streaming video inference & benchmark harness."
     )

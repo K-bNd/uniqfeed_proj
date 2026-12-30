@@ -23,6 +23,7 @@ _strip_compile_prefix = strip_compile_prefix
 
 
 def main() -> None:
+    """Evaluate a checkpoint and upload the model and card to HF Hub."""
     parser = ArgumentParser(
         description="Evaluate a checkpoint and upload model + card to HF Hub."
     )

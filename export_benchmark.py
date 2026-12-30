@@ -53,6 +53,18 @@ def benchmark_pytorch(
     iters: int,
     amp_dtype: torch.dtype | None,
 ) -> tuple[np.ndarray, dict[str, float]]:
+    """Benchmark eager PyTorch inference latency and return output + stats.
+
+    Args:
+        model: Model in eval mode.
+        sample: Input tensor on target device.
+        warmup: Number of untimed warmup iterations.
+        iters: Number of timed iterations.
+        amp_dtype: Optional autocast dtype (e.g. ``torch.bfloat16``).
+
+    Returns:
+        Tuple of ``(reference_output_numpy, latency_stats_dict)``.
+    """
     device = sample.device
     latencies: list[float] = []
     with torch.inference_mode():
@@ -80,6 +92,14 @@ def export_onnx(
     onnx_path: Path,
     opset: int = 18,
 ) -> None:
+    """Export a PyTorch model to a static-shape ONNX graph.
+
+    Args:
+        model: Model in eval mode.
+        sample: Example input tensor defining static shape.
+        onnx_path: Destination ``.onnx`` path.
+        opset: ONNX opset version to export with.
+    """
     onnx_path.parent.mkdir(parents=True, exist_ok=True)
     torch.onnx.export(
         model,
@@ -102,6 +122,19 @@ def benchmark_onnxruntime(
     iters: int,
     provider: str,
 ) -> dict[str, float] | None:
+    """Benchmark an ONNX model with a specific ONNX Runtime provider.
+
+    Args:
+        onnx_path: Path to the exported ``.onnx`` model.
+        sample_np: Input float32 numpy array.
+        ref_out: Reference PyTorch output for numerical parity check.
+        warmup: Number of untimed warmup iterations.
+        iters: Number of timed iterations.
+        provider: ONNX Runtime execution provider name.
+
+    Returns:
+        Latency stats dict, or None if the provider is unavailable.
+    """
     try:
         import onnxruntime as ort
     except ImportError:
@@ -160,6 +193,7 @@ def build_trt_engine(
 
 
 def main() -> None:
+    """Export a model to ONNX/TensorRT and run inference benchmarks."""
     parser = ArgumentParser(
         description="Export to ONNX/TensorRT and benchmark inference."
     )

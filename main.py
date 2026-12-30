@@ -88,6 +88,7 @@ def get_config(
 
 
 def parse_args():
+    """Parse command-line arguments for training and evaluation."""
     parser = ArgumentParser()
     parser.add_argument(
         "--dataset", type=str, default="sn-calibration-2023"
@@ -210,6 +211,7 @@ def upload_trained_model(
 
 
 def main() -> None:
+    """Run training, testing, post-eval diagnostics, and optional upload."""
     configure_matmul_precision()
     args = parse_args()
     config = load_config(args.dataset, config_path=args.config)
