@@ -5,14 +5,31 @@ from .model import ModelImplem
 
 
 class MockNN(ModelImplem, pipeline_tag="camera-calibration"):
+    """Minimal conv mock for end-to-end heatmap pipeline checks."""
+
     def __init__(
-        self, in_features: int, hidden_features: int, out_features: int
+        self,
+        in_channels: int = 3,
+        hidden_channels: int = 16,
+        out_channels: int = 27,
     ):
         super().__init__()
         self.model = nn.Sequential(
-            nn.Linear(in_features, hidden_features),
+            nn.Conv2d(
+                in_channels,
+                hidden_channels,
+                kernel_size=3,
+                stride=2,
+                padding=1,
+            ),
             nn.ReLU(),
-            nn.Linear(hidden_features, out_features),
+            nn.Conv2d(
+                hidden_channels,
+                out_channels,
+                kernel_size=3,
+                stride=2,
+                padding=1,
+            ),
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
