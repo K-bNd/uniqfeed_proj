@@ -4,7 +4,13 @@ import lightning as L
 import torch
 
 from datamodules import SoccerNetCalibrationDataModule
-from models import HRNET_BACKBONES, HRNetHeatmap, MockNN, ModelImplem
+from models import (
+    HRNET_BACKBONES,
+    HRNetHeatmap,
+    MockNN,
+    ModelImplem,
+    TimmHeatmap,
+)
 from task import BasicCalibration
 
 if torch.cuda.is_available():
@@ -61,8 +67,26 @@ def pick_model(
     image_width: int = 224,
     image_height: int = 224,
     pretrained: bool = True,
+    backbone: str | None = None,
+    head_channels: int = 256,
+    output_stride: int = 4,
+    pad_multiple: int = 32,
 ) -> ModelImplem:
     """Init model based on the model name"""
+    if model == "timm":
+        if not backbone:
+            raise ValueError(
+                "backbone must be set in config or via --backbone for 'timm'"
+            )
+        return TimmHeatmap(
+            backbone=backbone,
+            in_channels=in_channels,
+            out_channels=out_channels,
+            pretrained=pretrained,
+            head_channels=head_channels,
+            output_stride=output_stride,
+            pad_multiple=pad_multiple,
+        )
     if model in HRNET_BACKBONES:
         return HRNetHeatmap(
             in_channels=in_channels,
@@ -78,7 +102,7 @@ def pick_model(
                 out_channels=out_channels,
             )
         case _:
-            choices = ", ".join(["mock", *HRNET_BACKBONES.keys()])
+            choices = ", ".join(["mock", "timm", *HRNET_BACKBONES.keys()])
             raise NotImplementedError(
                 "The chosen model is invalid, please choose from the "
                 f"following: {choices}"
@@ -87,7 +111,7 @@ def pick_model(
 
 
 def get_config(
-    model: str, dataset: str
+    model: str, dataset: str, config_path: str | None = None
 ) -> TrainConfig | CalibrationTrainConfig:
     config_class = None
     match [dataset, model]:
@@ -95,7 +119,8 @@ def get_config(
             config_class = CalibrationTrainConfig
         case _:
             config_class = TrainConfig
-    with open(f"configs/{dataset}.yaml", "r") as f:
+    path = config_path or f"configs/{dataset}.yaml"
+    with open(path, "r") as f:
         return config_class(**load(f, Loader=FullLoader))
 
 
@@ -107,6 +132,8 @@ if __name__ == "__main__":
         "--dataset", type=str, default="sn-calibration-2023"
     )
     parser.add_argument("--model", type=str, default="mock")
+    parser.add_argument("--config", type=str, default=None)
+    parser.add_argument("--backbone", type=str, default=None)
     parser.add_argument("--upload_model", action="store_true")
     parser.add_argument("--hf_username", type=str, default="kevin-nd")
     parser.add_argument("--fast_dev_run", action="store_true")
@@ -116,12 +143,23 @@ if __name__ == "__main__":
 
     # Parse the user inputs and defaults (returns a argparse.Namespace)
     args = parser.parse_args()
-    config = get_config(args.model, args.dataset)
+    config = get_config(args.model, args.dataset, config_path=args.config)
+    if args.backbone and isinstance(config, CalibrationTrainConfig):
+        config.backbone = args.backbone
+        if args.model == "mock":
+            args.model = "timm"
+
     datamodule, task_type = pick_dataset(args.dataset, config)
+    is_calib = isinstance(config, CalibrationTrainConfig)
     out_channels = (
         config.num_keypoints + int(config.background)
-        if isinstance(config, CalibrationTrainConfig)
+        if is_calib
         else config.num_classes
+    )
+    use_pretrained = (
+        config.pretrained and not args.no_pretrained
+        if is_calib
+        else not args.no_pretrained
     )
     model = pick_model(
         args.model,
@@ -129,7 +167,11 @@ if __name__ == "__main__":
         out_channels,
         config.image_width,
         config.image_height,
-        pretrained=not args.no_pretrained,
+        pretrained=use_pretrained,
+        backbone=config.backbone if is_calib else None,
+        head_channels=config.head_channels if is_calib else 256,
+        output_stride=config.output_stride if is_calib else 4,
+        pad_multiple=config.pad_multiple if is_calib else 32,
     )
     task = None
     match [task_type, args.model]:
