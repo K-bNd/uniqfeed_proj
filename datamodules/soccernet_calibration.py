@@ -2,7 +2,6 @@ import json
 import zipfile
 from pathlib import Path
 
-import huggingface_hub
 import lightning as L
 import torch
 from huggingface_hub import hf_hub_download
@@ -12,7 +11,6 @@ from torchvision.transforms import v2
 
 from configs.config_models import CalibrationTrainConfig
 from datamodules.soccerpitch import (
-    CLASS_TO_IDX,
     IGNORED_CLASSES,
     LINES_CLASSES,
     SOCCERNET_MEAN,
@@ -20,6 +18,8 @@ from datamodules.soccerpitch import (
 )
 
 REPO_ID = "SoccerNet/SN-Calibration-2023"
+VALID_CLASSES = [c for c in LINES_CLASSES if c not in IGNORED_CLASSES]
+VALID_CLASS_TO_IDX = {name: i for i, name in enumerate(VALID_CLASSES)}
 
 
 class SoccerNetCalibrationDataset(Dataset):
@@ -47,11 +47,11 @@ class SoccerNetCalibrationDataset(Dataset):
 
         # One (N, 2) tensor per class, N = 0 if the class is not visible.
         # Coordinates are normalized, so resizing does not change them.
-        polylines = [torch.zeros((0, 2)) for _ in LINES_CLASSES]
+        polylines = [torch.zeros((0, 2)) for _ in VALID_CLASSES]
         for name, points in annotation.items():
             if name in IGNORED_CLASSES or not points:
                 continue
-            polylines[CLASS_TO_IDX[name]] = torch.tensor(
+            polylines[VALID_CLASS_TO_IDX[name]] = torch.tensor(
                 [[p["x"], p["y"]] for p in points], dtype=torch.float32
             )
 
@@ -65,9 +65,9 @@ class SoccerNetCalibrationDataset(Dataset):
 def collate_polylines(batch: list[dict]) -> dict:
     """Pads polylines to (B, C, P, 2) with a (B, C, P) validity mask."""
     max_points = max(1, max(len(p) for s in batch for p in s["polylines"]))
-    points = torch.zeros(len(batch), len(LINES_CLASSES), max_points, 2)
+    points = torch.zeros(len(batch), len(VALID_CLASSES), max_points, 2)
     mask = torch.zeros(
-        len(batch), len(LINES_CLASSES), max_points, dtype=torch.bool
+        len(batch), len(VALID_CLASSES), max_points, dtype=torch.bool
     )
 
     for b, sample in enumerate(batch):
@@ -90,6 +90,7 @@ class SoccerNetCalibrationDataModule(L.LightningDataModule):
         config: CalibrationTrainConfig,
         data_dir: str = REPO_ID,
     ):
+        super().__init__()
         self.config = config
         self.data_dir = Path(data_dir)
         self.datasets: dict[str, SoccerNetCalibrationDataset] = {}
@@ -108,19 +109,25 @@ class SoccerNetCalibrationDataModule(L.LightningDataModule):
 
     def prepare_data(self) -> None:
         """Download and extract only. Do not assign state here."""
-        huggingface_hub.login()
         for split in ("train", "valid", "test"):
             split_dir = self.data_dir / split
             done = split_dir / ".extracted"
-            if done.exists():
+            if done.exists() or any(split_dir.rglob("*.jpg")):
                 continue
 
-            # Uses HF_TOKEN or the token saved by `hf auth login`.
-            archive = hf_hub_download(
-                repo_id=REPO_ID, filename=f"{split}.zip", repo_type="dataset"
-            )
+            local_archive = self.data_dir / f"{split}.zip"
+            if local_archive.exists():
+                archive = local_archive
+            else:
+                # Uses HF_TOKEN or the token saved by `hf auth login`.
+                archive = hf_hub_download(
+                    repo_id=REPO_ID,
+                    filename=f"{split}.zip",
+                    repo_type="dataset",
+                )
+            # Archives already contain a top-level `{split}/` folder.
             with zipfile.ZipFile(archive) as zf:
-                zf.extractall(split_dir)
+                zf.extractall(self.data_dir)
             done.touch()  # written last, so a partial extract is redone
 
     def setup(self, stage: str | None = None) -> None:
