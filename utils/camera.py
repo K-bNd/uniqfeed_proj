@@ -4,7 +4,22 @@ import numpy as np
 from datamodules.soccerpitch import SoccerPitch
 
 
-def pan_tilt_roll_to_orientation(pan, tilt, roll):
+def _ensure_opencv_bgr(image: np.ndarray) -> np.ndarray:
+    if not isinstance(image, np.ndarray):
+        raise TypeError(
+            "Expected OpenCV BGR np.ndarray of shape (H, W, 3); convert RGB "
+            "tensors with utils.visualize.tensor_to_bgr_uint8()."
+        )
+    if image.ndim != 3 or image.shape[2] != 3:
+        raise ValueError(
+            f"Expected (H, W, 3) BGR image, got shape {image.shape}."
+        )
+    return np.ascontiguousarray(image)
+
+
+def pan_tilt_roll_to_orientation(
+    pan: float, tilt: float, roll: float
+) -> np.ndarray:
     """Convert Euler angles to an orientation matrix.
 
     Args:
@@ -40,7 +55,9 @@ def pan_tilt_roll_to_orientation(pan, tilt, roll):
     return rotMat
 
 
-def rotation_matrix_to_pan_tilt_roll(rotation: np.ndarray):
+def rotation_matrix_to_pan_tilt_roll(
+    rotation: np.ndarray,
+) -> tuple[float, float, float]:
     """Decompose the rotation matrix into pan, tilt, and roll angles.
 
     There are two solutions; since cameramen minimize roll, the solution with
@@ -81,7 +98,9 @@ def rotation_matrix_to_pan_tilt_roll(rotation: np.ndarray):
     return second_pan, second_tilt, second_roll
 
 
-def unproject_image_point(homography, point2D):
+def unproject_image_point(
+    homography: np.ndarray, point2D: np.ndarray
+) -> np.ndarray:
     """Unproject a 2D image point onto the pitch plane (Z = 0).
 
     Only works for correspondences lying on the pitch plane (Z = 0).
@@ -102,7 +121,7 @@ def unproject_image_point(homography, point2D):
 class Camera:
     """Pinhole camera model with radial, tangential, and prism distortion."""
 
-    def __init__(self, iwidth=960, iheight=540):
+    def __init__(self, iwidth: int = 960, iheight: int = 540) -> None:
         self.position = np.zeros(3)
         self.rotation = np.eye(3)
         self.calibration = np.eye(3)
@@ -115,7 +134,7 @@ class Camera:
         self.yfocal_length = 1
         self.principal_point = (self.image_width / 2, self.image_height / 2)
 
-    def solve_pnp(self, point_matches) -> bool:
+    def solve_pnp(self, point_matches: list) -> bool:
         """Retrieve rotation and translation from 3D-2D point matches.
 
         Args:
@@ -135,7 +154,7 @@ class Camera:
         self.position = -np.transpose(self.rotation) @ t.flatten()
         return True
 
-    def refine_camera(self, pointMatches):
+    def refine_camera(self, pointMatches: list) -> None:
         """Refine initial camera parameters using non-linear optimization.
 
         Args:
@@ -157,7 +176,7 @@ class Camera:
         self.rotation, _ = cv.Rodrigues(rvec)
         self.position = -np.transpose(self.rotation) @ t
 
-    def from_homography(self, homography):
+    def from_homography(self, homography: np.ndarray) -> bool:
         """Initialize camera parameters from a pitch-to-image homography.
 
         Based on Hartley & Zisserman, Algorithm 8.2 (p225) and Example 8.1
@@ -193,7 +212,7 @@ class Camera:
         self.position = -np.transpose(R) @ t
         return True
 
-    def to_json_parameters(self):
+    def to_json_parameters(self) -> dict:
         """Serialize camera parameters to a JSON-compatible dictionary.
 
         Returns:
@@ -217,7 +236,7 @@ class Camera:
         }
         return camera_dict
 
-    def from_json_parameters(self, calib_json_object) -> None:
+    def from_json_parameters(self, calib_json_object: dict) -> None:
         """Load camera parameters from a dictionary.
 
         Args:
@@ -260,7 +279,7 @@ class Camera:
             calib_json_object["thin_prism_distortion"], dtype="float"
         )
 
-    def distort(self, point) -> np.ndarray:
+    def distort(self, point: np.ndarray) -> np.ndarray:
         """Apply lens distortion to a normalized image-plane point.
 
         Args:
@@ -321,7 +340,7 @@ class Camera:
         y = distorted_point[1] * self.yfocal_length + self.principal_point[1]
         return np.array([x, y, 1])
 
-    def scale_resolution(self, factor: int):
+    def scale_resolution(self, factor: float) -> None:
         """Adapt internal camera parameters for image resolution changes.
 
         Args:
@@ -343,16 +362,19 @@ class Camera:
             dtype="float",
         )
 
-    def draw_corners(self, image, color: tuple[int, int, int] = (0, 255, 0)):
+    def draw_corners(
+        self, image: np.ndarray, color: tuple[int, int, int] = (0, 255, 0)
+    ) -> np.ndarray:
         """Draw the corners of a standard soccer pitch on the image.
 
         Args:
-            image: OpenCV image array.
-            color: RGB/BGR circle color tuple.
+            image (np.ndarray): OpenCV BGR image array of shape (H, W, 3).
+            color (tuple[int, int, int]): OpenCV BGR circle color tuple.
 
         Returns:
-            The modified image.
+            np.ndarray: The modified BGR image.
         """
+        image = _ensure_opencv_bgr(image)
         field = SoccerPitch()
         for pt3D in field.point_dict.values():
             projected = self.project_point(pt3D)
@@ -368,16 +390,19 @@ class Camera:
                 )
         return image
 
-    def draw_pitch(self, image, color: tuple[int, int, int] = (0, 255, 0)):
+    def draw_pitch(
+        self, image: np.ndarray, color: tuple[int, int, int] = (0, 255, 0)
+    ) -> np.ndarray:
         """Draw all pitch lines on the image.
 
         Args:
-            image: OpenCV image array.
-            color: BGR line color tuple.
+            image (np.ndarray): OpenCV BGR image array of shape (H, W, 3).
+            color (tuple[int, int, int]): OpenCV BGR line color tuple.
 
         Returns:
-            The modified image.
+            np.ndarray: The modified BGR image.
         """
+        image = _ensure_opencv_bgr(image)
         field = SoccerPitch()
 
         polylines = field.sample_field_points()
@@ -386,11 +411,15 @@ class Camera:
             for point in line[1:]:
                 projected = self.project_point(point)
                 if projected[2] == 0.0:
+                    prev_point = projected
                     continue
                 projected /= projected[2]
                 if (
-                    0 < projected[0] < self.image_width
+                    prev_point[2] > 0.0
+                    and 0 < projected[0] < self.image_width
                     and 0 < projected[1] < self.image_height
+                    and 0 < prev_point[0] < self.image_width
+                    and 0 < prev_point[1] < self.image_height
                 ):
                     cv.line(
                         image,
@@ -402,16 +431,23 @@ class Camera:
                 prev_point = projected
         return image
 
-    def draw_colorful_pitch(self, image, palette: dict):
-        """Draw pitch lines on the image using colors specified by palette.
+    def draw_colorful_pitch(
+        self, image: np.ndarray, palette: dict[str, tuple[int, int, int]]
+    ) -> np.ndarray:
+        """Draw pitch lines on the image using RGB colors from palette.
+
+        Converts each RGB tuple in ``palette`` (matching ``PALETTE``) to BGR
+        internally for OpenCV drawing.
 
         Args:
-            image: OpenCV image array.
-            palette: Dict mapping line class names to RGB/BGR colors.
+            image (np.ndarray): OpenCV BGR image array of shape (H, W, 3).
+            palette (dict[str, tuple[int, int, int]]): Mapping from line class
+                names to RGB color tuples.
 
         Returns:
-            The modified image.
+            np.ndarray: The modified BGR image.
         """
+        image = _ensure_opencv_bgr(image)
         field = SoccerPitch()
 
         polylines = field.sample_field_points()
@@ -423,13 +459,17 @@ class Camera:
             for point in line[1:]:
                 projected = self.project_point(point)
                 if projected[2] == 0.0:
+                    prev_point = projected
                     continue
                 projected /= projected[2]
                 if (
-                    0 < projected[0] < self.image_width
+                    prev_point[2] > 0.0
+                    and 0 < projected[0] < self.image_width
                     and 0 < projected[1] < self.image_height
+                    and 0 < prev_point[0] < self.image_width
+                    and 0 < prev_point[1] < self.image_height
                 ):
-                    # BGR color
+                    # Convert RGB palette color to OpenCV BGR.
                     cv.line(
                         image,
                         (int(prev_point[0]), int(prev_point[1])),
@@ -442,7 +482,7 @@ class Camera:
 
     def estimate_calibration_matrix_from_plane_homography(
         self, homography: np.ndarray
-    ):
+    ) -> tuple[bool, np.ndarray]:
         """Initialize the calibration matrix from a pitch-plane homography.
 
         Based on Hartley & Zisserman, Algorithm 8.2 (p225). Keeps the principal

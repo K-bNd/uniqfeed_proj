@@ -124,21 +124,21 @@ def _draw_points(
 ) -> int:
     """Draw predicted peaks (red X) and optional GT points (green circles)."""
     h, w = frame.shape[:2]
+    sx, sy = w - 1, h - 1
 
     if ann is not None:
         for name, pts in ann.items():
             if name in IGNORED_CLASSES or not pts:
                 continue
             for p in pts:
-                gx = round(p["x"] * w)
-                gy = round(p["y"] * h)
+                gx = round(p["x"] * sx)
+                gy = round(p["y"] * sy)
                 cv2.circle(frame, (gx, gy), 3, (0, 255, 0), -1, cv2.LINE_AA)
 
     pred_norm, conf_t = extract_peaks(probs.unsqueeze(0))
     pred_norm = pred_norm[0]
     conf_all = conf_t[0]
     n_pred = 0
-    sx, sy = w - 1, h - 1
     for c in range(probs.shape[0]):
         if float(conf_all[c].item()) <= conf_threshold:
             continue

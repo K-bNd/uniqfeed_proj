@@ -24,6 +24,29 @@ def unnormalize_image(
     return img.permute(1, 2, 0).cpu().numpy()
 
 
+def tensor_to_bgr_uint8(
+    image: torch.Tensor,
+    mean: list[float] = SOCCERNET_MEAN,
+    std: list[float] = SOCCERNET_STD,
+) -> np.ndarray:
+    """Convert normalized RGB (3, H, W) tensor to OpenCV BGR uint8 image.
+
+    Args:
+        image (torch.Tensor): Normalized RGB image tensor of shape (3, H, W).
+        mean (list[float]): Per-channel normalization mean.
+        std (list[float]): Per-channel normalization std.
+
+    Returns:
+        np.ndarray: Contiguous uint8 BGR array of shape (H, W, 3) for OpenCV.
+    """
+    rgb = (
+        (unnormalize_image(image, mean=mean, std=std) * 255.0)
+        .round()
+        .astype(np.uint8)
+    )
+    return np.ascontiguousarray(rgb[..., ::-1])
+
+
 def plot_prediction_overlays(
     images: torch.Tensor,
     probs: torch.Tensor,
