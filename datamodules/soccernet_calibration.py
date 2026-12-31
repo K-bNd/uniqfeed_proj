@@ -10,6 +10,7 @@ from torchvision.io import ImageReadMode, decode_image
 from torchvision.transforms import v2
 
 from configs.config_models import CalibrationTrainConfig
+from datamodules.keypoints import extract_sportlight57_keypoints
 from datamodules.soccerpitch import (
     HFLIP_CLASSES,
     IGNORED_CLASSES,
@@ -31,6 +32,7 @@ class SoccerNetCalibrationDataset(Dataset):
         split_dir: Path,
         transform: v2.Transform,
         hflip_prob: float = 0.0,
+        target_mode: str = "polylines",
     ):
         self.images = sorted(split_dir.rglob("*.jpg"))
         if not self.images:
@@ -45,6 +47,7 @@ class SoccerNetCalibrationDataset(Dataset):
             )
         self.transform = transform
         self.hflip_prob = hflip_prob
+        self.target_mode = target_mode
 
     def __len__(self) -> int:
         return len(self.images)
@@ -59,23 +62,32 @@ class SoccerNetCalibrationDataset(Dataset):
         )
         if do_hflip:
             image = torch.flip(image, dims=(-1,))
+            flipped_ann: dict = {}
+            for name, points in annotation.items():
+                if name in IGNORED_CLASSES or not points:
+                    continue
+                flipped_ann[HFLIP_CLASSES[name]] = [
+                    {"x": 1.0 - p["x"], "y": p["y"]} for p in points
+                ]
+            annotation = flipped_ann
 
-        # One (N, 2) tensor per class, N = 0 if the class is not visible.
-        # Coordinates are normalized, so resizing does not change them.
-        # TODO: 57-keypoint geometric expansion (Sportlight, arXiv:2410.07401)
-        # TODO: line-extremity target mode (K=2, NBJW / PnLCalib)
-        # TODO: random scale/crop/affine augmentation transforming points
-        polylines = [torch.zeros((0, 2)) for _ in VALID_CLASSES]
-        for name, points in annotation.items():
-            if name in IGNORED_CLASSES or not points:
-                continue
-            target_name = HFLIP_CLASSES[name] if do_hflip else name
-            coords = [
-                [1.0 - p["x"] if do_hflip else p["x"], p["y"]] for p in points
+        if self.target_mode == "sportlight57":
+            kpts, kpt_mask = extract_sportlight57_keypoints(annotation)
+            polylines = [
+                kpts[i, kpt_mask[i]] for i in range(kpts.shape[0])
             ]
-            polylines[VALID_CLASS_TO_IDX[target_name]] = torch.tensor(
-                coords, dtype=torch.float32
-            )
+        else:
+            # One (N, 2) tensor per class, N = 0 if not visible.
+            # Coordinates are normalized, so resizing does not change them.
+            # TODO: line-extremity target mode (K=2, NBJW / PnLCalib)
+            # TODO: random scale/crop/affine augmentation transforming points
+            polylines = [torch.zeros((0, 2)) for _ in VALID_CLASSES]
+            for name, points in annotation.items():
+                if name in IGNORED_CLASSES or not points:
+                    continue
+                polylines[VALID_CLASS_TO_IDX[name]] = torch.tensor(
+                    [[p["x"], p["y"]] for p in points], dtype=torch.float32
+                )
 
         return {
             "image": self.transform(image),
@@ -93,11 +105,10 @@ def collate_polylines(batch: list[dict]) -> dict:
     Returns:
         dict: Collated dict with ``image``, ``points``, ``mask``, ``frame_id``.
     """
+    num_classes = len(batch[0]["polylines"])
     max_points = max(1, max(len(p) for s in batch for p in s["polylines"]))
-    points = torch.zeros(len(batch), len(VALID_CLASSES), max_points, 2)
-    mask = torch.zeros(
-        len(batch), len(VALID_CLASSES), max_points, dtype=torch.bool
-    )
+    points = torch.zeros(len(batch), num_classes, max_points, 2)
+    mask = torch.zeros(len(batch), num_classes, max_points, dtype=torch.bool)
 
     for b, sample in enumerate(batch):
         for c, polyline in enumerate(sample["polylines"]):
@@ -203,6 +214,7 @@ class SoccerNetCalibrationDataModule(L.LightningDataModule):
                 self.data_dir / split,
                 self.train_transform if is_train else self.eval_transform,
                 hflip_prob=0.5 if is_train else 0.0,
+                target_mode=self.config.target_mode,
             )
 
     def _loader(self, split: str, train: bool = False) -> DataLoader:

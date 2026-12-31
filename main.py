@@ -134,6 +134,12 @@ def parse_args() -> Namespace:
     parser.add_argument("--model", type=str, default="mock")
     parser.add_argument("--config", type=str, default=None)
     parser.add_argument("--backbone", type=str, default=None)
+    parser.add_argument(
+        "--target_mode",
+        type=str,
+        choices=["polylines", "sportlight57"],
+        default=None,
+    )
     parser.add_argument("--upload_model", action="store_true")
     parser.add_argument("--hf_username", type=str, default="kevin-nd")
     parser.add_argument("--fast_dev_run", action="store_true")
@@ -279,6 +285,9 @@ def main() -> None:
         config.backbone = args.backbone
         if args.model == "mock":
             args.model = "timm"
+    if args.target_mode and is_calib:
+        config.target_mode = args.target_mode
+        config.num_keypoints = 57 if args.target_mode == "sportlight57" else 26
 
     datamodule, task_type = pick_dataset(args.dataset, config)
     use_pretrained = (
