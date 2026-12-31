@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
+from tqdm import tqdm
 
 from utils.runtime import unwrap_compiled
 
@@ -61,6 +62,7 @@ def compute_pyramid_erf(
 
     accum: dict[int, np.ndarray] = {}
     seen = 0
+    pbar = tqdm(total=num_samples, desc="Computing ERF", leave=False)
 
     try:
         for batch in dataloader:
@@ -91,9 +93,11 @@ def compute_pyramid_erf(
                     else:
                         accum[stride] = erf_np.copy()
                 seen += 1
+                pbar.update(1)
             if seen >= num_samples:
                 break
     finally:
+        pbar.close()
         raw.train(was_training)
 
     metrics: dict[str, float] = {}

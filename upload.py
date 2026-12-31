@@ -74,6 +74,7 @@ def main() -> None:
         and is_calib
         and isinstance(task.model, TimmHeatmap)
     ):
+        print("Computing pyramid ERF on 32 validation frames...", flush=True)
         datamodule.setup("validate")
         _, erf_metrics, erf_fig = compute_pyramid_erf(
             task.model, datamodule.val_dataloader(), num_samples=32
@@ -99,6 +100,7 @@ def main() -> None:
         print(card.content)
         return
 
+    print(f"Uploading model and card to {repo_id}...", flush=True)
     task.model.push_to_hub(repo_id)
     card.push_to_hub(repo_id)
     print(f"Uploaded model and card to https://huggingface.co/{repo_id}")
