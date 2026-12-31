@@ -1,6 +1,11 @@
 from typing import Literal
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, computed_field
+
+TARGET_MODE_KEYPOINTS: dict[str, int] = {
+    "soccernet26": 26,
+    "soccerpitch57": 57,
+}
 
 
 class TrainConfig(BaseModel):
@@ -40,7 +45,6 @@ class CalibrationTrainConfig(TrainConfig):
 
     task: str = "calibration-2023"
     target_mode: Literal["soccernet26", "soccerpitch57"] = "soccernet26"
-    num_keypoints: int = 26
     backbone: str = "hrnet_w48.ms_in1k"
     head_channels: int = 256
     output_stride: int = 4
@@ -54,8 +58,8 @@ class CalibrationTrainConfig(TrainConfig):
     val_vis_every_n_epochs: int = 5  # 0 disables validation overlays
     # TODO: try Adaptive Wing Loss or focal/KL loss for sparse heatmaps
 
-    @model_validator(mode="after")
-    def _sync_num_keypoints(self) -> CalibrationTrainConfig:
-        expected = {"soccernet26": 26, "soccerpitch57": 57}[self.target_mode]
-        self.num_keypoints = expected
-        return self
+    @computed_field
+    @property
+    def num_keypoints(self) -> int:
+        """Number of foreground channels implied by ``target_mode``."""
+        return TARGET_MODE_KEYPOINTS[self.target_mode]
