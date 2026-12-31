@@ -155,11 +155,19 @@ class SoccerNetCalibrationDataModule(L.LightningDataModule):
                     ],
                     p=0.8,
                 ),
+                v2.RandomApply([v2.JPEG(quality=(40, 95))], p=0.3),
                 v2.RandomApply(
                     [v2.GaussianBlur(kernel_size=3, sigma=(0.1, 1.5))],
                     p=0.2,
                 ),
+                v2.RandomAdjustSharpness(sharpness_factor=1.5, p=0.2),
+                v2.RandomAutocontrast(p=0.15),
+                v2.RandomGrayscale(p=0.05),
                 v2.ToDtype(torch.float32, scale=True),
+                v2.RandomApply(
+                    [v2.GaussianNoise(mean=0.0, sigma=0.03, clip=True)],
+                    p=0.3,
+                ),
                 v2.Normalize(mean=SOCCERNET_MEAN, std=SOCCERNET_STD),
                 v2.RandomErasing(
                     p=0.25, scale=(0.01, 0.05), ratio=(0.3, 3.3)
