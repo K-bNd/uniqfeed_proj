@@ -311,7 +311,7 @@ def main() -> None:
     parser.add_argument(
         "--hf_repo",
         type=str,
-        default=None,
+        default="SoccerNet/SoccerNet_raw_HQ",
         help="Gated HF dataset repo ID for NDA SoccerNet videos.",
     )
     parser.add_argument(
