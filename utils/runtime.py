@@ -90,18 +90,27 @@ def unwrap_compiled(model: torch.nn.Module) -> torch.nn.Module:
     return getattr(model, "_orig_mod", model)
 
 
-def format_repo_id(hf_username: str, model_name: str, dataset: str) -> str:
+def format_repo_id(
+    hf_username: str,
+    model_name: str,
+    dataset: str,
+    suffix: str | None = None,
+) -> str:
     """Build a Hugging Face repo ID safe for Hub URLs.
 
     Args:
         hf_username (str): Hugging Face user or organization name.
         model_name (str): Model or backbone identifier.
         dataset (str): Dataset identifier.
+        suffix (str | None): Optional experiment suffix (e.g.
+            ``"soccernet26-sig"``) to avoid overwriting earlier runs.
 
     Returns:
-        str: Sanitized ``"<username>/<model>_<dataset>"`` repository ID.
+        str: Sanitized ``"<username>/<model>[-<suffix>]_<dataset>"`` repo ID.
     """
     slug = model_name.replace(".", "-").replace("/", "-")
+    if suffix:
+        slug = f"{slug}-{suffix}"
     return f"{hf_username}/{slug}_{dataset}"
 
 

@@ -236,7 +236,14 @@ def upload_trained_model(
     """
     is_calib = isinstance(config, CalibrationTrainConfig)
     raw_model_name = config.backbone if is_calib else args.model
-    repo_id = format_repo_id(args.hf_username, raw_model_name, args.dataset)
+    suffix = (
+        f"{config.target_mode}-{'sm' if config.background else 'sig'}"
+        if is_calib
+        else None
+    )
+    repo_id = format_repo_id(
+        args.hf_username, raw_model_name, args.dataset, suffix=suffix
+    )
 
     val_metrics: dict[str, float] | None = None
     if not args.fast_dev_run:
@@ -315,8 +322,10 @@ def main() -> None:
     wandb_logger = None
     if not args.no_wandb:
         run_label = config.backbone if is_calib else args.model
+        act_tag = "sm" if is_calib and config.background else "sig"
         run_name = (
-            f"{run_label}-s{config.output_stride}-bs{config.batch_size}"
+            f"{run_label}-{config.target_mode}-{act_tag}"
+            f"-s{config.output_stride}-bs{config.batch_size}"
             if is_calib
             else f"{run_label}-bs{config.batch_size}"
         )

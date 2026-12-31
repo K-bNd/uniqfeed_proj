@@ -82,7 +82,14 @@ def main() -> None:
         plt.close(erf_fig)
 
     raw_model_name = config.backbone if is_calib else args.model
-    repo_id = format_repo_id(args.hf_username, raw_model_name, args.dataset)
+    suffix = (
+        f"{config.target_mode}-{'sm' if config.background else 'sig'}"
+        if is_calib
+        else None
+    )
+    repo_id = format_repo_id(
+        args.hf_username, raw_model_name, args.dataset, suffix=suffix
+    )
 
     card = create_model_card(
         raw_model_name,
