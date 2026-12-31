@@ -4,7 +4,7 @@ from pydantic import BaseModel, computed_field
 
 TARGET_MODE_KEYPOINTS: dict[str, int] = {
     "soccernet26": 26,
-    "soccerpitch57": 57,
+    "sportlight57": 57,
 }
 
 
@@ -44,7 +44,7 @@ class CalibrationTrainConfig(TrainConfig):
     """Configuration for SoccerNet camera calibration heatmap training."""
 
     task: str = "calibration-2023"
-    target_mode: Literal["soccernet26", "soccerpitch57"] = "soccernet26"
+    target_mode: Literal["soccernet26", "sportlight57"] = "sportlight57"
     backbone: str = "hrnet_w48.ms_in1k"
     head_channels: int = 256
     output_stride: int = 4

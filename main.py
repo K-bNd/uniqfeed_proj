@@ -137,7 +137,7 @@ def parse_args() -> Namespace:
     parser.add_argument(
         "--target_mode",
         type=str,
-        choices=["soccernet26", "soccerpitch57"],
+        choices=["soccernet26", "sportlight57"],
         default=None,
     )
     parser.add_argument("--upload_model", action="store_true")

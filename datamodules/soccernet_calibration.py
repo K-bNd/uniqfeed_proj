@@ -91,7 +91,7 @@ class SoccerNetCalibrationDataset(Dataset):
         transform: v2.Transform,
         hflip_prob: float = 0.0,
         geom_aug_prob: float = 0.0,
-        target_mode: str = "soccernet26",
+        target_mode: str = "sportlight57",
     ):
         self.images = sorted(split_dir.rglob("*.jpg"))
         if not self.images:
@@ -137,7 +137,7 @@ class SoccerNetCalibrationDataset(Dataset):
         ):
             image, annotation = _apply_random_affine(image, annotation)
 
-        if self.target_mode == "soccerpitch57":
+        if self.target_mode == "sportlight57":
             kpts, kpt_mask = extract_sportlight57_keypoints(annotation)
             polylines = [
                 kpts[i, kpt_mask[i]] for i in range(kpts.shape[0])
