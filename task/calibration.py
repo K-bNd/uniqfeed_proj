@@ -8,7 +8,8 @@ from torch import nn, optim
 from configs.config_models import CalibrationTrainConfig
 from models import ModelImplem
 from utils.heatmaps import extract_peaks, gaussian_heatmaps, logits_to_probs
-from utils.metrics import KeypointL2Metric
+from utils.metrics import EvalAIMetric, KeypointL2Metric
+from utils.solver import KeypointCameraSolver
 from utils.visualize import plot_prediction_overlays
 
 
@@ -42,6 +43,22 @@ class BasicCalibration(L.LightningModule):
                 for stage in ("val", "test")
             }
         )
+        self.evalai_metrics = nn.ModuleDict()
+        if config.target_mode == "sportlight57":
+            img_size = (config.image_width, config.image_height)
+            for stage in ("val", "test"):
+                solver = KeypointCameraSolver(
+                    method=config.solver_method,
+                    img_size=img_size,
+                    conf_threshold=config.conf_threshold,
+                )
+                self.evalai_metrics[stage] = EvalAIMetric(
+                    pred2cam=solver,
+                    threshold=config.dist_threshold,
+                    img_size=img_size,
+                    normalized_annots=True,
+                    max_workers=1,
+                )
 
     def select_model(self, model: ModelImplem) -> None:
         self.model = model
@@ -106,7 +123,6 @@ class BasicCalibration(L.LightningModule):
 
         weights = channel_mask.float()
         loss = (per_channel * weights).sum() / weights.sum().clamp(min=1.0)
-        # TODO: integrate EvalAIMetric once a pred2cam solver is implemented
         # TODO: add temporal smoothing / optical-flow propagation for video
 
         self.log(
@@ -128,6 +144,8 @@ class BasicCalibration(L.LightningModule):
                 mask,
                 channel_mask[:, :num_channels],
                 batch["image"].shape[-2:],
+                raw_annots=batch.get("raw_annot"),
+                frame_ids=batch.get("frame_id"),
             )
             if (
                 stage == "val"
@@ -151,6 +169,8 @@ class BasicCalibration(L.LightningModule):
         mask: torch.Tensor,
         channel_mask: torch.Tensor,
         image_size: tuple[int, int],
+        raw_annots: list[dict] | None = None,
+        frame_ids: list[str] | None = None,
     ) -> None:
         """Score each channel's highest peak against its nearest GT point.
 
@@ -161,6 +181,8 @@ class BasicCalibration(L.LightningModule):
             mask (torch.Tensor): Boolean GT point validity mask ``(B, C, P)``.
             channel_mask (torch.Tensor): Boolean channel mask ``(B, C)``.
             image_size (tuple[int, int]): Input image ``(H, W)`` size.
+            raw_annots (list[dict] | None): Raw JSON annotations per frame.
+            frame_ids (list[str] | None): Frame identifiers matching batch.
         """
         pred_norm, conf = extract_peaks(probs)
 
@@ -186,6 +208,9 @@ class BasicCalibration(L.LightningModule):
             [gt_px, gt_valid[..., None].to(gt_px.dtype)], dim=-1
         )
         self.metrics[stage].update(preds_kpts, targets_kpts)
+        if stage in self.evalai_metrics and raw_annots is not None:
+            names = frame_ids or [str(i) for i in range(len(raw_annots))]
+            self.evalai_metrics[stage].update(preds_kpts, raw_annots, names)
 
     def _log_epoch_metrics(self, stage: str) -> None:
         metric = self.metrics[stage]
@@ -193,6 +218,14 @@ class BasicCalibration(L.LightningModule):
         for name, value in summary.items():
             self.log(f"{stage}/{name}", value, on_step=False, on_epoch=True)
         metric.reset()
+        if stage in self.evalai_metrics:
+            evalai_metric = self.evalai_metrics[stage]
+            evalai_summary = evalai_metric.compute_summary()
+            for name, value in evalai_summary.items():
+                self.log(
+                    f"{stage}/{name}", value, on_step=False, on_epoch=True
+                )
+            evalai_metric.reset()
 
     def on_validation_epoch_end(self) -> None:
         self._log_epoch_metrics("val")

@@ -54,6 +54,7 @@ class CalibrationTrainConfig(TrainConfig):
     background: bool = True  # points: softmax. lines: False, sigmoid
     conf_threshold: float = 0.1  # tune on valid
     dist_threshold: float = 5.0  # input-image pixels
+    solver_method: Literal["homography", "pnp"] = "homography"
     pos_weight: float = 1.0  # >1 upweights positive heatmap pixels
     geom_aug_prob: float = 0.0  # random scale/shift/rotate on train split
     val_vis_every_n_epochs: int = 5  # 0 disables validation overlays

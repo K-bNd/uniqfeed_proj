@@ -159,6 +159,7 @@ class SoccerNetCalibrationDataset(Dataset):
             "image": self.transform(image),
             "polylines": polylines,
             "frame_id": path.stem,
+            "raw_annot": annotation,
         }
 
 
@@ -169,7 +170,8 @@ def collate_polylines(batch: list[dict]) -> dict:
         batch (list[dict]): List of sample dicts from the dataset.
 
     Returns:
-        dict: Collated dict with ``image``, ``points``, ``mask``, ``frame_id``.
+        dict: Collated dict with ``image``, ``points``, ``mask``,
+            ``frame_id``, and ``raw_annot``.
     """
     num_classes = len(batch[0]["polylines"])
     max_points = max(1, max(len(p) for s in batch for p in s["polylines"]))
@@ -187,6 +189,7 @@ def collate_polylines(batch: list[dict]) -> dict:
         "points": points,
         "mask": mask,
         "frame_id": [s["frame_id"] for s in batch],
+        "raw_annot": [s["raw_annot"] for s in batch],
     }
 
 
