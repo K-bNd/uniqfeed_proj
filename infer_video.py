@@ -241,6 +241,62 @@ def _load_model(args, config: CalibrationTrainConfig, device: torch.device):
     return model
 
 
+def _download_hf_video(
+    repo_id: str,
+    filename: str,
+    revision: str = "videos-720p",
+    cache_dir: str | None = None,
+) -> Path:
+    """Download a single video file from a gated Hugging Face dataset repo.
+
+    Args:
+        repo_id (str): Hugging Face dataset repo identifier.
+        filename (str): Path to the video file inside the repo branch.
+        revision (str): Dataset branch/revision (e.g. ``"videos-720p"``).
+        cache_dir (str | None): Optional local cache directory override.
+
+    Returns:
+        Path: Local path to the downloaded video file.
+    """
+    from huggingface_hub import hf_hub_download
+
+    print(
+        f"Downloading {filename} from {repo_id}@{revision}...",
+        flush=True,
+    )
+    local_path = hf_hub_download(
+        repo_id=repo_id,
+        filename=filename,
+        repo_type="dataset",
+        revision=revision,
+        cache_dir=cache_dir,
+    )
+    return Path(local_path)
+
+
+def _list_hf_videos(
+    repo_id: str, revision: str = "videos-720p", limit: int = 30
+) -> None:
+    """Print available ``.mkv`` video paths in a Hugging Face dataset branch.
+
+    Args:
+        repo_id (str): Hugging Face dataset repo identifier.
+        revision (str): Dataset branch/revision to inspect.
+        limit (int): Maximum number of matching file paths to print.
+    """
+    from huggingface_hub import HfApi
+
+    api = HfApi()
+    files = api.list_repo_files(
+        repo_id=repo_id, repo_type="dataset", revision=revision
+    )
+    mkvs = [f for f in files if f.endswith(".mkv")]
+    for f in mkvs[:limit]:
+        print(f)
+    if len(mkvs) > limit:
+        print(f"... ({len(mkvs) - limit} more .mkv files)")
+
+
 def _sync_if_cuda(device: torch.device) -> None:
     if device.type == "cuda":
         torch.cuda.synchronize(device)
@@ -252,6 +308,26 @@ def main() -> None:
         description="Streaming video inference & benchmark harness."
     )
     parser.add_argument("--video", type=str, default=None)
+    parser.add_argument(
+        "--hf_repo",
+        type=str,
+        default=None,
+        help="Gated HF dataset repo ID for NDA SoccerNet videos.",
+    )
+    parser.add_argument(
+        "--hf_file",
+        type=str,
+        default=None,
+        help="Single video file path in --hf_repo (e.g. .../1_720p.mkv).",
+    )
+    parser.add_argument(
+        "--hf_revision",
+        type=str,
+        default="videos-720p",
+        help="HF dataset branch to download from (default: videos-720p).",
+    )
+    parser.add_argument("--hf_cache_dir", type=str, default=None)
+    parser.add_argument("--list_hf_files", action="store_true")
     parser.add_argument(
         "--match_dir",
         type=str,
@@ -272,6 +348,12 @@ def main() -> None:
     parser.add_argument("--precision", type=str, default="auto")
     parser.add_argument("--no_hud", action="store_true")
     args = parser.parse_args()
+
+    if args.list_hf_files:
+        if not args.hf_repo:
+            parser.error("--list_hf_files requires --hf_repo.")
+        _list_hf_videos(args.hf_repo, revision=args.hf_revision)
+        return
 
     if args.list_matches:
         info = json.loads(
@@ -300,7 +382,18 @@ def main() -> None:
     mean_t = torch.tensor(SOCCERNET_MEAN, device=device).view(3, 1, 1)
     std_t = torch.tensor(SOCCERNET_STD, device=device).view(3, 1, 1)
 
-    if args.video:
+    if args.hf_file:
+        if not args.hf_repo:
+            parser.error("--hf_file requires --hf_repo.")
+        video_path = _download_hf_video(
+            repo_id=args.hf_repo,
+            filename=args.hf_file,
+            revision=args.hf_revision,
+            cache_dir=args.hf_cache_dir,
+        )
+        source_name = video_path.name
+        frames, out_fps = _iter_video_frames(video_path)
+    elif args.video:
         source_name = Path(args.video).name
         frames, out_fps = _iter_video_frames(Path(args.video))
     else:
