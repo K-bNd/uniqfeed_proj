@@ -341,9 +341,10 @@ def main() -> None:
         }
         wandb_logger.experiment.config.update(config_dict)
 
+    monitor_metric = "val/pcks-2.0"
     checkpoint_callback = ModelCheckpoint(
-        filename="{epoch}-val_pcks5{val/pcks-5.0:.3f}-val_l2{val/l2:.2f}",
-        monitor="val/pcks-5.0",
+        filename="{epoch}-val_pcks2{val/pcks-2.0:.3f}-val_l2{val/l2:.2f}",
+        monitor=monitor_metric,
         mode="max",
         save_top_k=5,
         save_last=True,
@@ -355,7 +356,11 @@ def main() -> None:
         callbacks.append(EMACallback(decay=config.ema_decay))
     if config.early_stopping:
         callbacks.append(
-            EarlyStopping("val/loss", patience=config.early_stopping_patience)
+            EarlyStopping(
+                monitor_metric,
+                mode="max",
+                patience=config.early_stopping_patience,
+            )
         )
     # TODO: add post-training sweep on valid split to tune conf_threshold
 
