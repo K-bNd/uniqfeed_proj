@@ -129,8 +129,8 @@ def _mean_reproj_error(
     return float(np.mean(errs)) if errs else float("inf")
 
 
-class Sportlight57Solver:
-    """Picklable ``pred2cam`` solver for Sportlight 57-keypoint predictions.
+class KeypointCameraSolver:
+    """Picklable ``pred2cam`` solver for 57-keypoint predictions.
 
     Supports both planar homography decomposition (``method="homography"``)
     and homography-initialized PnP + LM refinement (``method="pnp"``).
