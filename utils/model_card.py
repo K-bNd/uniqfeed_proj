@@ -5,6 +5,10 @@ from huggingface_hub import EvalResult, ModelCard, ModelCardData
 
 from configs.config_models import TrainConfig
 
+_DATASET_IDS: dict[str, str] = {
+    "sn-calibration-2023": "SoccerNet/SN-Calibration-2023",
+}
+
 _METRIC_LABELS: dict[str, str] = {
     # Legacy / generic keys
     "test/loss": "Loss",
@@ -91,6 +95,8 @@ def create_model_card(
     Returns:
         ModelCard: Card ready to push to the HuggingFace Hub.
     """
+    dataset_id = _DATASET_IDS.get(dataset, dataset)
+
     eval_results: list[EvalResult] = []
     for key, value in test_metrics.items():
         if not math.isfinite(value):
@@ -99,8 +105,8 @@ def create_model_card(
         eval_results.append(
             EvalResult(
                 task_type=pipeline_tag,
-                dataset_type=dataset,
-                dataset_name=dataset,
+                dataset_type=dataset_id,
+                dataset_name=dataset_id,
                 metric_type=metric_type,
                 metric_value=round(float(value), 4),
                 metric_name=_label_for_metric(key),
@@ -120,7 +126,7 @@ def create_model_card(
             "camera-calibration",
             dataset,
         ],
-        datasets=[dataset],
+        datasets=[dataset_id],
         pipeline_tag=pipeline_tag,
         eval_results=eval_results or None,
     )
@@ -208,13 +214,13 @@ def create_model_card(
 {card_data.to_yaml()}
 ---
 
-# {model_name} trained on {dataset}
+# {model_name} trained on {dataset_id}
 
 Trained with the [cv_101](https://github.com/K-bNd/cv_101) framework.
 
 - **Task:** {pipeline_tag}
 - **Architecture:** {model_name}
-- **Dataset:** {dataset}
+- **Dataset:** [{dataset_id}](https://huggingface.co/datasets/{dataset_id})
 - **Framework:** PyTorch + PyTorch Lightning + TorchMetrics
 
 {results_section}
