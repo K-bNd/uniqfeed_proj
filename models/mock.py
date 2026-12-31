@@ -4,7 +4,7 @@ from torch import nn
 from .model import ModelImplem
 
 
-class MockNN(ModelImplem, pipeline_tag="camera-calibration"):
+class MockNN(ModelImplem, pipeline_tag="keypoint-detection"):
     """Minimal conv mock for end-to-end heatmap pipeline checks."""
 
     def __init__(

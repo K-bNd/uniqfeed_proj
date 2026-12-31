@@ -78,7 +78,7 @@ def validate_timm_backbone(
 
 class TimmHeatmap(
     ModelImplem,
-    pipeline_tag="camera-calibration",
+    pipeline_tag="keypoint-detection",
     tags=["arxiv:2410.07401", "arxiv:2404.08401"],
 ):
     """Generic multi-scale fusion heatmap head for hierarchical timm models.
