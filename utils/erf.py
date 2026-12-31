@@ -52,9 +52,12 @@ def compute_pyramid_erf(
         )
 
     was_training = raw.training
-    raw.eval()
+    orig_device = next(raw.parameters()).device
     if device is None:
-        device = next(raw.parameters()).device
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        device = torch.device(device)
+    raw.to(device).eval()
 
     reductions = list(raw.backbone.feature_info.reduction())
     stage_indices: list[int] = list(raw.stage_indices)
@@ -98,7 +101,7 @@ def compute_pyramid_erf(
                 break
     finally:
         pbar.close()
-        raw.train(was_training)
+        raw.to(orig_device).train(was_training)
 
     metrics: dict[str, float] = {}
     erf_maps: dict[int, np.ndarray] = {}
