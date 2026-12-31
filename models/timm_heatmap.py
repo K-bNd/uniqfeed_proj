@@ -59,8 +59,13 @@ def validate_timm_backbone(
         ) from exc
 
     reductions = list(model.feature_info.reduction())
-    pyramid = [r for r in reductions if r >= output_stride]
-    if output_stride not in reductions or len(pyramid) < 2:
+    base_stride = (
+        output_stride
+        if output_stride in reductions
+        else (4 if output_stride == 2 and 4 in reductions else output_stride)
+    )
+    pyramid = [r for r in reductions if r >= base_stride]
+    if base_stride not in reductions or len(pyramid) < 2:
         raise ValueError(
             f"Backbone '{backbone}' has feature strides {reductions}, "
             f"which does not form a multi-scale pyramid starting at "
@@ -106,10 +111,13 @@ class TimmHeatmap(
         )
         reductions = list(self.backbone.feature_info.reduction())
         channels = list(self.backbone.feature_info.channels())
-        # Fuse all stages with reduction >= output_stride.
-        # TODO: optional stride-2 upsample + stem skip (NBJW / PnLCalib)
+        # Fuse from native output_stride when present (e.g. HRNet stride-2
+        # conv stem skip); otherwise fuse from stride-4 and 2x upsample.
+        self.base_stride = (
+            output_stride if output_stride in reductions else 4
+        )
         self.stage_indices = [
-            i for i, r in enumerate(reductions) if r >= output_stride
+            i for i, r in enumerate(reductions) if r >= self.base_stride
         ]
         fused_channels = sum(channels[i] for i in self.stage_indices)
 
@@ -120,6 +128,25 @@ class TimmHeatmap(
             nn.BatchNorm2d(head_channels),
             nn.ReLU(inplace=True),
         )
+        self.upsample_refine: nn.Module | None = None
+        if self.base_stride > output_stride:
+            scale = self.base_stride // output_stride
+            self.upsample_refine = nn.Sequential(
+                nn.Upsample(
+                    scale_factor=scale,
+                    mode="bilinear",
+                    align_corners=False,
+                ),
+                nn.Conv2d(
+                    head_channels,
+                    head_channels,
+                    kernel_size=3,
+                    padding=1,
+                    bias=False,
+                ),
+                nn.BatchNorm2d(head_channels),
+                nn.ReLU(inplace=True),
+            )
         self.head = nn.Conv2d(head_channels, out_channels, kernel_size=1)
 
     def _pad_to_multiple(self, x: torch.Tensor) -> torch.Tensor:
@@ -149,6 +176,8 @@ class TimmHeatmap(
             for feat in stages[1:]
         ]
         fused = self.neck(torch.cat(upsampled, dim=1))
+        if self.upsample_refine is not None:
+            fused = self.upsample_refine(fused)
         s = self.output_stride
         out_h, out_w = (h + s - 1) // s, (w + s - 1) // s
         return fused[..., :out_h, :out_w]
