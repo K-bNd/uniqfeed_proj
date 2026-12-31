@@ -137,7 +137,7 @@ def parse_args() -> Namespace:
     parser.add_argument(
         "--target_mode",
         type=str,
-        choices=["polylines", "sportlight57"],
+        choices=["soccernet26", "soccerpitch57"],
         default=None,
     )
     parser.add_argument("--upload_model", action="store_true")
@@ -287,7 +287,9 @@ def main() -> None:
             args.model = "timm"
     if args.target_mode and is_calib:
         config.target_mode = args.target_mode
-        config.num_keypoints = 57 if args.target_mode == "sportlight57" else 26
+        config.num_keypoints = (
+            57 if args.target_mode == "soccerpitch57" else 26
+        )
 
     datamodule, task_type = pick_dataset(args.dataset, config)
     use_pretrained = (

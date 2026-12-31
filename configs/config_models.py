@@ -39,7 +39,7 @@ class CalibrationTrainConfig(TrainConfig):
     """Configuration for SoccerNet camera calibration heatmap training."""
 
     task: str = "calibration-2023"
-    target_mode: Literal["polylines", "sportlight57"] = "polylines"
+    target_mode: Literal["soccernet26", "soccerpitch57"] = "soccernet26"
     num_keypoints: int = 26
     backbone: str = "hrnet_w48.ms_in1k"
     head_channels: int = 256
@@ -56,6 +56,6 @@ class CalibrationTrainConfig(TrainConfig):
 
     @model_validator(mode="after")
     def _sync_num_keypoints(self) -> CalibrationTrainConfig:
-        expected = {"polylines": 26, "sportlight57": 57}[self.target_mode]
+        expected = {"soccernet26": 26, "soccerpitch57": 57}[self.target_mode]
         self.num_keypoints = expected
         return self

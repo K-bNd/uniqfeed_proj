@@ -1,6 +1,6 @@
 image_width: 960
 image_height: 540
-target_mode: 'polylines'
+target_mode: 'soccernet26'
 num_keypoints: 26
 backbone: 'hrnet_w48.ms_in1k'
 head_channels: 256

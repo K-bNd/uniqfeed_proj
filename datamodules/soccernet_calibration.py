@@ -32,7 +32,7 @@ class SoccerNetCalibrationDataset(Dataset):
         split_dir: Path,
         transform: v2.Transform,
         hflip_prob: float = 0.0,
-        target_mode: str = "polylines",
+        target_mode: str = "soccernet26",
     ):
         self.images = sorted(split_dir.rglob("*.jpg"))
         if not self.images:
@@ -71,7 +71,7 @@ class SoccerNetCalibrationDataset(Dataset):
                 ]
             annotation = flipped_ann
 
-        if self.target_mode == "sportlight57":
+        if self.target_mode == "soccerpitch57":
             kpts, kpt_mask = extract_sportlight57_keypoints(annotation)
             polylines = [
                 kpts[i, kpt_mask[i]] for i in range(kpts.shape[0])
