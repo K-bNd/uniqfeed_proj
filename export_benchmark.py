@@ -10,6 +10,7 @@ import numpy as np
 import torch
 
 from configs import CalibrationTrainConfig
+from models import TimmHeatmap
 from utils.runtime import (
     build_model,
     load_checkpoint_into_model,
@@ -40,6 +41,11 @@ def _print_row(name: str, s: dict[str, float]) -> None:
 
 
 def _load_model(args, config: CalibrationTrainConfig, device: torch.device):
+    if args.hf_model and args.ckpt:
+        raise ValueError("Pass either --ckpt or --hf_model, not both.")
+    if args.hf_model:
+        model = TimmHeatmap.from_pretrained(args.hf_model)
+        return model.to(device).eval()
     model = build_model(args.model, config, pretrained=False)
     if args.ckpt:
         load_checkpoint_into_model(model, args.ckpt)
@@ -219,6 +225,12 @@ def main() -> None:
     parser.add_argument("--config", type=str, default=None)
     parser.add_argument("--backbone", type=str, default=None)
     parser.add_argument("--ckpt", type=str, default=None)
+    parser.add_argument(
+        "--hf_model",
+        type=str,
+        default=None,
+        help="Hugging Face model repo ID to load via from_pretrained.",
+    )
     parser.add_argument("--onnx", type=str, default="exports/model.onnx")
     parser.add_argument("--engine", type=str, default="exports/model.engine")
     parser.add_argument("--opset", type=int, default=18)
@@ -244,7 +256,11 @@ def main() -> None:
         device=device,
     )
 
-    label = config.backbone if args.model == "timm" else args.model
+    label = (
+        args.hf_model
+        if args.hf_model
+        else (config.backbone if args.model == "timm" else args.model)
+    )
     print(
         f"Benchmarking {label} "
         f"on {device.type} | input={tuple(sample.shape)} | "
