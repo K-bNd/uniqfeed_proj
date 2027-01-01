@@ -111,14 +111,22 @@ class TimmHeatmap(
         )
         reductions = list(self.backbone.feature_info.reduction())
         channels = list(self.backbone.feature_info.channels())
-        # Fuse from native output_stride when present (e.g. HRNet stride-2
-        # conv stem skip); otherwise fuse from stride-4 and 2x upsample.
+        # Always fuse the multi-scale pyramid at >=4 when output_stride == 2
+        # to avoid upsampling high-channel deep stages to stride-2 (huge VRAM
+        # spike). Then 2x upsample the compact head_channels tensor and fuse
+        # the native stride-2 stem skip if the backbone provides one
+        # (matching Sportlight arXiv:2410.07401 Fig. 5).
         self.base_stride = (
-            output_stride if output_stride in reductions else 4
+            4 if output_stride == 2 and 4 in reductions else output_stride
         )
         self.stage_indices = [
             i for i, r in enumerate(reductions) if r >= self.base_stride
         ]
+        self.skip_index: int | None = (
+            reductions.index(output_stride)
+            if output_stride < self.base_stride and output_stride in reductions
+            else None
+        )
         fused_channels = sum(channels[i] for i in self.stage_indices)
 
         self.neck = nn.Sequential(
@@ -130,15 +138,14 @@ class TimmHeatmap(
         )
         self.upsample_refine: nn.Module | None = None
         if self.base_stride > output_stride:
-            scale = self.base_stride // output_stride
+            refine_in = head_channels + (
+                channels[self.skip_index]
+                if self.skip_index is not None
+                else 0
+            )
             self.upsample_refine = nn.Sequential(
-                nn.Upsample(
-                    scale_factor=scale,
-                    mode="bilinear",
-                    align_corners=False,
-                ),
                 nn.Conv2d(
-                    head_channels,
+                    refine_in,
                     head_channels,
                     kernel_size=3,
                     padding=1,
@@ -177,6 +184,23 @@ class TimmHeatmap(
         ]
         fused = self.neck(torch.cat(upsampled, dim=1))
         if self.upsample_refine is not None:
+            if self.skip_index is not None:
+                skip = all_stages[self.skip_index]
+                fused = F.interpolate(
+                    fused,
+                    size=skip.shape[-2:],
+                    mode="bilinear",
+                    align_corners=False,
+                )
+                fused = torch.cat([fused, skip], dim=1)
+            else:
+                scale = self.base_stride // self.output_stride
+                fused = F.interpolate(
+                    fused,
+                    scale_factor=scale,
+                    mode="bilinear",
+                    align_corners=False,
+                )
             fused = self.upsample_refine(fused)
         s = self.output_stride
         out_h, out_w = (h + s - 1) // s, (w + s - 1) // s
