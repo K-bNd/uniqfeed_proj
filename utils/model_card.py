@@ -3,7 +3,21 @@ from typing import Any
 
 from huggingface_hub import EvalResult, ModelCard, ModelCardData
 
-from configs.config_models import TrainConfig
+from configs.config_models import CalibrationTrainConfig, TrainConfig
+
+_TARGET_MODE_NOTES: dict[str, str] = {
+    "sportlight57": (
+        "**`sportlight57` (57 keypoints):** Predicts 57 SoccerNet pitch "
+        "keypoints (including derived line/circle intersections) as "
+        "per-channel 2D Gaussian heatmaps, following the Sportlight "
+        "formulation."
+    ),
+    "soccernet26": (
+        "**`soccernet26` (26 pitch line classes):** Predicts 26 continuous "
+        "pitch marking classes rendered as antialiased polyline heatmaps "
+        "blurred with a Gaussian kernel."
+    ),
+}
 
 _DATASET_IDS: dict[str, str] = {
     "sn-calibration-2023": "SoccerNet/SN-Calibration-2023",
@@ -210,6 +224,39 @@ def create_model_card(
         else ""
     )
 
+    design_section = ""
+    if isinstance(config, CalibrationTrainConfig):
+        mode_note = _TARGET_MODE_NOTES.get(
+            config.target_mode,
+            f"**`{config.target_mode}`** ({config.num_keypoints} channels).",
+        )
+        if config.background:
+            act_note = (
+                "**Softmax** (with an explicit background channel; "
+                f"`{config.num_keypoints + 1}` output channels). Treats each "
+                "pixel as mutually exclusive across classes, following "
+                "Sportlight §4.2.1."
+            )
+        else:
+            act_note = (
+                "**Sigmoid** (no background channel; "
+                f"`{config.num_keypoints}` output channels). Models each "
+                "channel independently so overlapping markings or closely "
+                "spaced keypoints can all peak at 1.0 without softmax "
+                "competition."
+            )
+        design_section = (
+            "## Keypoint Method & Output Head\n\n"
+            f"- **Target mode:** {mode_note}\n"
+            f"- **Activation:** {act_note}\n"
+            f"- **Output stride:** `{config.output_stride}` "
+            f"(`{config.image_height // config.output_stride}x"
+            f"{config.image_width // config.output_stride}` heatmaps for "
+            f"`{config.image_height}x{config.image_width}` input)\n"
+            f"- **Camera solver:** `{config.solver_method}` "
+            f"(confidence threshold: `{config.conf_threshold}`)\n\n"
+        )
+
     content = f"""---
 {card_data.to_yaml()}
 ---
@@ -223,7 +270,7 @@ Trained with the [cv_101](https://github.com/K-bNd/cv_101) framework.
 - **Dataset:** [{dataset_id}](https://huggingface.co/datasets/{dataset_id})
 - **Framework:** PyTorch + PyTorch Lightning + TorchMetrics
 
-{results_section}
+{design_section}{results_section}
 
 ## Training Configuration
 
