@@ -71,9 +71,7 @@ def _collect_predictions(
                 channel_mask = channel_mask.to(device, non_blocking=True)
 
             if amp_dtype is not None:
-                with torch.autocast(
-                    device_type=device.type, dtype=amp_dtype
-                ):
+                with torch.autocast(device_type=device.type, dtype=amp_dtype):
                     logits = task(images)
             else:
                 logits = task(images)
@@ -150,7 +148,7 @@ def _evaluate_thresholds(
     img_size = (config.image_width, config.image_height)
     rows: list[dict[str, float]] = []
 
-    for thr in thresholds:
+    for thr in tqdm(thresholds, desc="Sweeping thresholds"):
         kpt_metric = KeypointL2Metric(
             num_keypoints=config.num_keypoints, conf_threshold=thr
         )
@@ -174,6 +172,13 @@ def _evaluate_thresholds(
             row.update(evalai_metric.compute_summary())
 
         rows.append(row)
+        msg = f"thr={thr:.2f} | pck@2={row['pcks-2.0']:.3f}"
+        if use_evalai:
+            msg += (
+                f" | compl={row['completeness']:.3f}"
+                f" | evalai={row['evalai']:.3f}"
+            )
+        tqdm.write(msg)
     return rows
 
 
@@ -239,13 +244,11 @@ def main() -> None:
     )
 
     has_evalai = "evalai" in rows[0]
-    header = (
-        "| thr | prec | rec | acc | pck@2 | pck@5 | l2 "
-        + ("| compl | eval_acc | evalai |" if has_evalai else "|")
+    header = "| thr | prec | rec | acc | pck@2 | pck@5 | l2 " + (
+        "| compl | eval_acc | evalai |" if has_evalai else "|"
     )
-    sep = (
-        "|---:|---:|---:|---:|---:|---:|---:"
-        + ("|---:|---:|---:|" if has_evalai else "|")
+    sep = "|---:|---:|---:|---:|---:|---:|---:" + (
+        "|---:|---:|---:|" if has_evalai else "|"
     )
     print("\n" + header)
     print(sep)
