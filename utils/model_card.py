@@ -88,6 +88,7 @@ def create_model_card(
     erf_metrics: dict[str, float] | None = None,
     wandb_url: str | None = None,
     calibration_threshold_px: float | None = None,
+    repo_id: str | None = None,
 ) -> ModelCard:
     """Build a HuggingFace ModelCard from calibration evaluation results.
 
@@ -105,6 +106,8 @@ def create_model_card(
         wandb_url (str | None): Optional WandB run URL for training logs.
         calibration_threshold_px (float | None): Optional reprojection
             threshold in pixels.
+        repo_id (str | None): Optional HuggingFace repo ID for the usage
+            snippet.
 
     Returns:
         ModelCard: Card ready to push to the HuggingFace Hub.
@@ -169,7 +172,7 @@ def create_model_card(
         else:
             keypoint_items.append((key, value))
 
-    sections: list[str] = []
+    headline_sections: list[str] = []
     if calibration_items:
         cal_rows = "\n".join(
             f"| {_label_for_metric(k)} | {_format_metric_value(v)} |"
@@ -180,7 +183,7 @@ def create_model_card(
             if calibration_threshold_px is not None
             else ""
         )
-        sections.append(
+        headline_sections.append(
             f"## Camera Calibration Results (EvalAI){thresh_note}\n\n"
             f"| Metric | Value |\n|--------|-------|\n{cal_rows}"
         )
@@ -190,17 +193,18 @@ def create_model_card(
             f"| {_label_for_metric(k)} | {_format_metric_value(v)} |"
             for k, v in keypoint_items
         )
-        sections.append(
+        headline_sections.append(
             f"## Test Results (Keypoint Detection)\n\n"
             f"| Metric | Value |\n|--------|-------|\n{kpt_rows}"
         )
 
+    detail_sections: list[str] = []
     if val_metrics:
         val_rows = "\n".join(
             f"| {_label_for_metric(k)} | {_format_metric_value(v)} |"
             for k, v in val_metrics.items()
         )
-        sections.append(
+        detail_sections.append(
             f"## Validation Results (Best Checkpoint)\n\n"
             f"| Metric | Value |\n|--------|-------|\n{val_rows}"
         )
@@ -210,12 +214,13 @@ def create_model_card(
             f"| `{k}` | {_format_metric_value(v)} |"
             for k, v in erf_metrics.items()
         )
-        sections.append(
+        detail_sections.append(
             f"## Effective Receptive Field (ERF)\n\n"
             f"| Metric | Value |\n|--------|-------|\n{erf_rows}"
         )
 
-    results_section = "\n\n".join(sections)
+    headline_section = "\n\n".join(headline_sections)
+    details_section = "\n\n".join(detail_sections)
 
     wandb_section = (
         f"## Training Logs\n\n"
@@ -224,8 +229,27 @@ def create_model_card(
         else ""
     )
 
+    display_repo = repo_id or f"<hf-username>/{model_name}"
+    quickstart_section = ""
     design_section = ""
+    limitations_section = ""
     if isinstance(config, CalibrationTrainConfig):
+        quickstart_section = (
+            "## Quickstart\n\n"
+            "```python\n"
+            "import torch\n"
+            "from models import TimmHeatmap\n"
+            "from utils.heatmaps import extract_peaks, logits_to_probs\n\n"
+            f'model = TimmHeatmap.from_pretrained("{display_repo}").eval()\n'
+            f"x = torch.randn(1, 3, {config.image_height}, "
+            f"{config.image_width})\n"
+            "with torch.inference_mode():\n"
+            "    logits = model(x)\n"
+            f"probs = logits_to_probs(logits, {config.background}, "
+            f"{config.num_keypoints})\n"
+            "coords_norm, conf = extract_peaks(probs)\n"
+            "```\n\n"
+        )
         mode_note = _TARGET_MODE_NOTES.get(
             config.target_mode,
             f"**`{config.target_mode}`** ({config.num_keypoints} channels).",
@@ -256,6 +280,34 @@ def create_model_card(
             f"- **Camera solver:** `{config.solver_method}` "
             f"(confidence threshold: `{config.conf_threshold}`)\n\n"
         )
+        limitations_section = (
+            "## Limitations & Known Failure Modes\n\n"
+            "- **Single-frame model:** No temporal smoothing is applied; "
+            "broadcast video benefits from downstream filtering/tracking.\n"
+            "- **Hard broadcast shots:** Accuracy degrades on extreme zoom, "
+            "heavy motion blur, replays, and severe player occlusion where "
+            "few pitch markings are visible.\n"
+            "- **Resolution vs. latency:** Lower `output_stride` improves "
+            "localization precision at the cost of higher memory and latency."
+            "\n\n"
+        )
+
+    config_section = (
+        f"## Training Configuration\n\n"
+        f"| Parameter | Value |\n"
+        f"|-----------|-------|\n"
+        f"{config_rows}"
+    )
+    extra_blocks = [
+        b
+        for b in (
+            config_section,
+            details_section,
+            wandb_section,
+        )
+        if b
+    ]
+    trailing_section = "\n\n".join(extra_blocks)
 
     content = f"""---
 {card_data.to_yaml()}
@@ -270,14 +322,8 @@ Trained with the [cv_101](https://github.com/K-bNd/cv_101) framework.
 - **Dataset:** [{dataset_id}](https://huggingface.co/datasets/{dataset_id})
 - **Framework:** PyTorch + PyTorch Lightning + TorchMetrics
 
-{design_section}{results_section}
+{headline_section}
 
-## Training Configuration
-
-| Parameter | Value |
-|-----------|-------|
-{config_rows}
-
-{wandb_section}
+{quickstart_section}{design_section}{limitations_section}{trailing_section}
 """
     return ModelCard(content.strip() + "\n")

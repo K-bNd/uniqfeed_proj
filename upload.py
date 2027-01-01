@@ -99,6 +99,7 @@ def main() -> None:
         val_metrics=val_metrics,
         erf_metrics=erf_metrics,
         wandb_url=args.wandb_url,
+        repo_id=repo_id,
     )
 
     if args.dry_run:
