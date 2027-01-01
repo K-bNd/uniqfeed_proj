@@ -154,6 +154,8 @@ class TimmHeatmap(
                 nn.BatchNorm2d(head_channels),
                 nn.ReLU(inplace=True),
             )
+        # TODO: multi-task shared backbone with dual 1x1 heads (point + line
+        # detection) for faster single-pass inference on sn-gamestate video
         self.head = nn.Conv2d(head_channels, out_channels, kernel_size=1)
 
     def _pad_to_multiple(self, x: torch.Tensor) -> torch.Tensor:
