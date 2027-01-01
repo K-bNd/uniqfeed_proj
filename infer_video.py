@@ -59,9 +59,7 @@ def _resolve_match_frames(
     per_match: dict[str, dict[str, dict]] = json.loads(info_path.read_text())
 
     if match_query:
-        matches = [
-            k for k in per_match if match_query.lower() in k.lower()
-        ]
+        matches = [k for k in per_match if match_query.lower() in k.lower()]
         if not matches:
             raise ValueError(f"No match matching '{match_query}'")
         key = max(matches, key=lambda k: len(per_match[k]))
@@ -346,6 +344,17 @@ def main() -> None:
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--conf_threshold", type=float, default=None)
     parser.add_argument("--precision", type=str, default="auto")
+    parser.add_argument(
+        "--compile",
+        action="store_true",
+        help="Wrap the model with torch.compile for benchmarking.",
+    )
+    parser.add_argument(
+        "--compile_mode",
+        type=str,
+        default="default",
+        help="torch.compile mode (e.g. default, reduce-overhead).",
+    )
     parser.add_argument("--no_hud", action="store_true")
     args = parser.parse_args()
 
@@ -379,6 +388,12 @@ def main() -> None:
     amp_dtype = resolve_amp_dtype(args.precision, device)
 
     model = _load_model(args, config, device)
+    if args.compile:
+        print(
+            f"Compiling model with torch.compile(mode='{args.compile_mode}')",
+            flush=True,
+        )
+        model = torch.compile(model, mode=args.compile_mode)
     mean_t = torch.tensor(SOCCERNET_MEAN, device=device).view(3, 1, 1)
     std_t = torch.tensor(SOCCERNET_STD, device=device).view(3, 1, 1)
 
@@ -402,11 +417,10 @@ def main() -> None:
         )
     print(f"Source: {source_name}")
 
-    prec_label = (
-        str(amp_dtype).replace("torch.", "") if amp_dtype else "fp32"
-    )
+    prec_label = str(amp_dtype).replace("torch.", "") if amp_dtype else "fp32"
     name = config.backbone if args.model == "timm" else args.model
-    hud_label = f"{name} ({device.type}/{prec_label})"
+    mode_tag = f"+compile:{args.compile_mode}" if args.compile else "+eager"
+    hud_label = f"{name}{mode_tag} ({device.type}/{prec_label})"
 
     writer: cv2.VideoWriter | None = None
     latencies_ms: list[float] = []
