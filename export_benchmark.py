@@ -150,7 +150,11 @@ def benchmark_onnxruntime(
         print(f"[skip] {provider} not available in {available}")
         return None
 
-    sess = ort.InferenceSession(str(onnx_path), providers=[provider])
+    try:
+        sess = ort.InferenceSession(str(onnx_path), providers=[provider])
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"[skip] {provider} failed to initialize: {exc}")
+        return None
     inp_name = sess.get_inputs()[0].name
     latencies: list[float] = []
     out = None
@@ -230,7 +234,10 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = _load_model(args, config, device)
     sample = torch.randn(
-        1, config.in_channels, config.image_height, config.image_width,
+        1,
+        config.in_channels,
+        config.image_height,
+        config.image_width,
         device=device,
     )
 
