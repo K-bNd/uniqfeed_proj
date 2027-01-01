@@ -128,9 +128,7 @@ def parse_args() -> Namespace:
         Namespace: Parsed CLI arguments.
     """
     parser = ArgumentParser()
-    parser.add_argument(
-        "--dataset", type=str, default="sn-calibration-2023"
-    )
+    parser.add_argument("--dataset", type=str, default="sn-calibration-2023")
     parser.add_argument("--model", type=str, default="mock")
     parser.add_argument("--config", type=str, default=None)
     parser.add_argument("--backbone", type=str, default=None)
@@ -375,6 +373,7 @@ def main() -> None:
                 monitor_metric,
                 mode="max",
                 patience=config.early_stopping_patience,
+                min_delta=config.early_stopping_min_delta,
             )
         )
     # TODO: add post-training sweep on valid split to tune conf_threshold

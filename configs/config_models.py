@@ -26,6 +26,7 @@ class TrainConfig(BaseModel):
     epochs: int = 50
     early_stopping: bool = False
     early_stopping_patience: int = 5
+    early_stopping_min_delta: float = 0.002
     plateau_patience: int = 8
     plateau_factor: float = 0.5
     num_workers: int = 4
