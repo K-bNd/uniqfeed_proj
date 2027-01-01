@@ -198,7 +198,7 @@ def main() -> None:
     parser.add_argument(
         "--thresholds",
         type=str,
-        default="0.05,0.1,0.15,0.2,0.25,0.3,0.4,0.5,0.6,0.7,0.8,0.9",
+        default="0.1,0.2,0.3,0.4,0.5,0.6",
     )
     parser.add_argument("--precision", type=str, default="auto")
     parser.add_argument("--max_batches", type=int, default=0)
