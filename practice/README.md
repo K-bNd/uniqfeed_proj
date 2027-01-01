@@ -4,8 +4,8 @@ Hands-on sandbox to build a **self-contained classical CV toolbox** (no neural n
 
 ## Test Clip
 
-- **`practice/sample_clip.mp4`** — 102 frames (`960×540`, `5 fps`, ~`20.4 s`, `mp4v`) from `Zenit Petersburg - Bayer Leverkusen` in `SoccerNet/SN-Calibration-2023/test/`. Verified readable with `cv2.VideoCapture`.
-- *Caveat:* `SN-Calibration` frames from a match are **not** uniformly spaced in time and contain camera cuts/replays. That makes this clip great for stress-testing cut detection and re-acquisition; once your toolbox works here, also test it on a continuous 25 fps `videos-720p` half from `SoccerNet/SoccerNet_raw_HQ` (via `infer_video.py --hf_file ...`).
+- **`practice/sample_clip_30s.mp4`** — `752` frames (`1280×720`, `25.00 fps`, `30.08 s`, `8.5 MB`, lossless stream-copy of the first 30 s of `practice/1_720p.mkv` from `Zenit Petersburg - Bayer Leverkusen`). Verified readable with `cv2.VideoCapture`. Features a clean continuous broadcast camera pan — ideal for testing optical flow, homography chaining, drift, and temporal smoothing.
+- Keep `practice/1_720p.mkv` around as a stress test later for hard cuts, replays, close-ups, and long-horizon drift across a full 45-minute half.
 
 ## Final Goal
 
@@ -22,7 +22,7 @@ Given a single `.mp4` video as input, produce:
 ## Step-by-Step Roadmap (Build It Yourself)
 
 ### Phase 1 — Video I/O & Sanity Check
-- [ ] Read `practice/sample_clip.mp4` with `cv2.VideoCapture` and write an annotated output with `cv2.VideoWriter`.
+- [ ] Read `practice/sample_clip_30s.mp4` with `cv2.VideoCapture` and write an annotated output with `cv2.VideoWriter`.
 - [ ] Verify frame count, resolution, fps, and clean resource release (`cap.release()`, `writer.release()`).
 - [ ] Add a minimal HUD overlay helper (`cv2.putText`) and per-frame timing (`time.perf_counter()`).
 
@@ -60,6 +60,15 @@ Given a single `.mp4` video as input, produce:
   - Exact parameter choices & trade-offs (speed vs. stability vs. lag).
   - Before/after metrics table (baseline vs. FB-check + MAGSAC + smoothing).
   - What you would do next with more time (e.g. keypoint anchor / BroadTrack tripod model / player detector mask).
+
+## Classical Pre-Deep-Learning Foundations (Books & Papers)
+
+- **Hartley & Zisserman — *Multiple View Geometry in Computer Vision*** (2nd ed., Cambridge University Press): The standard reference for planar homographies, DLT, Algorithm 8.2 (recovering `K` from a planar homography — the exact method cited in `utils/camera.py`), RANSAC, and non-linear refinement.
+- **Richard Szeliski — *Computer Vision: Algorithms and Applications*** (2nd ed., free PDF at <https://szeliski.org/Book/>): Especially Ch. 4 (edges/lines), Ch. 7 (features & matching), Ch. 8 (image alignment, homographies, RANSAC), and Ch. 9 (optical flow). Best practical intuition for classical video pipelines.
+- **Bouguet (2000) — *Pyramidal Implementation of the Lucas Kanade Feature Tracker***: Short, concrete derivation of the exact algorithm behind `cv2.calcOpticalFlowPyrLK`.
+- **Fischler & Bolles (1981) — *Random Sample Consensus (RANSAC)***: The original paper behind outlier-robust geometric fitting (and why inlier threshold + iteration count matter).
+- **Farin, Krabbe, de With & Effelsberg (2003) — *Robust Camera Calibration for Sport Videos Using Court Models*** (SPIE/VCIP): Classic pre-DL blueprint for sports broadcast calibration — color-based court/pitch segmentation, Hough/line extraction, combinatorial line-to-model matching, and camera tracking across frames.
+- **Homayounfar, Fidler & Urtasun (CVPR 2017) — *Sports Field Localization via Deep Structured Models***: Great bridge paper explaining why classical vanishing-point / Hough pipelines struggled with blur/occlusion and how geometric energy minimization pairs with learned cues.
 
 ## Key Documentation & Reading List
 
