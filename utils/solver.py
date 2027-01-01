@@ -15,9 +15,21 @@ from typing import Literal
 import cv2
 import numpy as np
 
-from datamodules.keypoints import MIDPOINT_PAIRS, NUM_SPORTLIGHT_KEYPOINTS
-from datamodules.soccerpitch import SoccerPitch
+from datamodules.keypoints import (
+    LINE_LINE_PAIRS,
+    MIDPOINT_PAIRS,
+    NUM_SPORTLIGHT_KEYPOINTS,
+    intersect_lines,
+)
+from datamodules.soccerpitch import (
+    IGNORED_CLASSES,
+    LINES_CLASSES,
+    SoccerPitch,
+)
 from utils.camera import Camera
+
+_VALID_LINE_CLASSES = [c for c in LINES_CLASSES if c not in IGNORED_CLASSES]
+_VALID_LINE_TO_IDX = {name: i for i, name in enumerate(_VALID_LINE_CLASSES)}
 
 # Elevated goal crossbar corners (Z != 0) excluded from planar homography.
 _NON_PLANAR_INDICES = {22, 23, 26, 27}
@@ -333,3 +345,133 @@ class KeypointCameraSolver:
                 cam = refined
 
         return cam.to_json_parameters()
+
+
+def fit_line_weighted_svd(
+    heatmap: np.ndarray,
+    conf_threshold: float,
+    img_size: tuple[int, int],
+    min_pixels: int = 5,
+    min_span_px: float = 4.0,
+) -> tuple[np.ndarray, float] | None:
+    """Fit a homogeneous 2D line ``[a, b, c]`` to a continuous line heatmap.
+
+    Args:
+        heatmap (np.ndarray): Single-channel probability map ``(H_m, W_m)``.
+        conf_threshold (float): Minimum probability to include a pixel.
+        img_size (tuple[int, int]): Target image ``(W, H)`` size in pixels.
+        min_pixels (int): Minimum pixels above ``conf_threshold``.
+        min_span_px (float): Minimum spatial spread (px) to reject blobs.
+
+    Returns:
+        tuple[np.ndarray, float] | None: ``(line_abc, mean_conf)`` in image
+            pixel coordinates, or None if the heatmap is empty or degenerate.
+    """
+    ys, xs = np.nonzero(heatmap > conf_threshold)
+    if len(xs) < min_pixels:
+        return None
+
+    h_m, w_m = heatmap.shape
+    w_img, h_img = img_size
+    sx = float(max(w_img - 1, 1)) / float(max(w_m - 1, 1))
+    sy = float(max(h_img - 1, 1)) / float(max(h_m - 1, 1))
+
+    pts = np.column_stack(
+        [xs.astype(np.float64) * sx, ys.astype(np.float64) * sy]
+    )
+    weights = heatmap[ys, xs].astype(np.float64)
+    w_sum = float(weights.sum())
+    if w_sum <= 1e-12:
+        return None
+
+    centroid = (pts * weights[:, None]).sum(axis=0) / w_sum
+    centered = pts - centroid
+    cov = (centered * weights[:, None]).T @ centered / w_sum
+    eigvals, eigvecs = np.linalg.eigh(cov)
+    if float(np.sqrt(max(eigvals[-1], 0.0))) < min_span_px:
+        return None
+
+    normal = eigvecs[:, 0]
+    norm = float(np.linalg.norm(normal))
+    if norm < 1e-8:
+        return None
+    normal = normal / norm
+    c = -float(np.dot(normal, centroid))
+    line = np.array([normal[0], normal[1], c], dtype=np.float64)
+    return line, float(weights.mean())
+
+
+class ContinuousLineCameraSolver:
+    """Picklable ``pred2cam`` solver for ``soccernet26`` continuous line maps.
+
+    Fits 2D homogeneous lines via probability-weighted SVD, intersects pairs in
+    ``LINE_LINE_PAIRS`` (including off-screen virtual corners), and delegates
+    camera estimation to ``KeypointCameraSolver``.
+    """
+
+    def __init__(
+        self,
+        method: Literal["homography", "pnp"] = "homography",
+        img_size: tuple[int, int] = (960, 540),
+        conf_threshold: float = 0.2,
+        ransac_reproj_px: float = 5.0,
+        min_inliers: int = 4,
+        min_pixels: int = 5,
+        min_sin: float = 0.05,
+    ) -> None:
+        self.img_size = img_size
+        self.conf_threshold = conf_threshold
+        self.min_pixels = min_pixels
+        self.min_sin = min_sin
+        self._kpt_solver = KeypointCameraSolver(
+            method=method,
+            img_size=img_size,
+            conf_threshold=0.0,
+            ransac_reproj_px=ransac_reproj_px,
+            min_inliers=min_inliers,
+        )
+
+    def __call__(self, pred: np.ndarray, _name: str = "") -> dict | None:
+        """Estimate SoccerNet camera parameters from ``(26, H_m, W_m)`` maps.
+
+        Args:
+            pred (np.ndarray): Foreground probability maps of shape
+                ``(26, H_m, W_m)`` ordered by ``VALID_CLASSES``.
+            _name (str): Unused frame identifier for ``EvalAIMetric``.
+
+        Returns:
+            dict | None: SoccerNet camera parameter dictionary, or None.
+        """
+        fitted: dict[str, tuple[np.ndarray, float]] = {}
+        for name, ch_idx in _VALID_LINE_TO_IDX.items():
+            if ch_idx >= pred.shape[0] or "Circle" in name:
+                continue
+            res = fit_line_weighted_svd(
+                pred[ch_idx],
+                conf_threshold=self.conf_threshold,
+                img_size=self.img_size,
+                min_pixels=self.min_pixels,
+            )
+            if res is not None:
+                fitted[name] = res
+
+        w_img, h_img = self.img_size
+        virtual = np.zeros((NUM_SPORTLIGHT_KEYPOINTS, 3), dtype=np.float32)
+        for idx, (l1_name, l2_name) in enumerate(LINE_LINE_PAIRS):
+            if l1_name not in fitted or l2_name not in fitted:
+                continue
+            l1, c1 = fitted[l1_name]
+            l2, c2 = fitted[l2_name]
+            pt = intersect_lines(l1, l2, min_sin=self.min_sin)
+            if pt is None or not np.all(np.isfinite(pt)):
+                continue
+            # Keep off-screen intersections, but reject near-infinity points.
+            if (
+                -2.0 * w_img <= pt[0] <= 3.0 * w_img
+                and -2.0 * h_img <= pt[1] <= 3.0 * h_img
+            ):
+                virtual[idx, 0] = float(pt[0])
+                virtual[idx, 1] = float(pt[1])
+                virtual[idx, 2] = float(min(c1, c2))
+
+        return self._kpt_solver(virtual, _name)

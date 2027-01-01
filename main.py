@@ -339,12 +339,7 @@ def main() -> None:
         }
         wandb_logger.experiment.config.update(config_dict)
 
-    # TODO: add a line-based pred2cam solver for soccernet26 so both modes can
-    # monitor val/evalai directly
-    use_evalai = (
-        isinstance(config, CalibrationTrainConfig)
-        and config.target_mode == "sportlight57"
-    )
+    use_evalai = isinstance(config, CalibrationTrainConfig)
     if use_evalai:
         monitor_metric = "val/evalai"
         ckpt_filename = (

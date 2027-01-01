@@ -14,7 +14,7 @@ from utils.heatmaps import (
     polyline_heatmaps,
 )
 from utils.metrics import EvalAIMetric, KeypointL2Metric
-from utils.solver import KeypointCameraSolver
+from utils.solver import ContinuousLineCameraSolver, KeypointCameraSolver
 from utils.visualize import plot_prediction_overlays
 
 
@@ -49,21 +49,27 @@ class BasicCalibration(L.LightningModule):
             }
         )
         self.evalai_metrics = nn.ModuleDict()
-        if config.target_mode == "sportlight57":
-            img_size = (config.image_width, config.image_height)
-            for stage in ("val", "test"):
+        img_size = (config.image_width, config.image_height)
+        for stage in ("val", "test"):
+            if config.target_mode == "sportlight57":
                 solver = KeypointCameraSolver(
                     method=config.solver_method,
                     img_size=img_size,
                     conf_threshold=config.conf_threshold,
                 )
-                self.evalai_metrics[stage] = EvalAIMetric(
-                    pred2cam=solver,
-                    threshold=config.dist_threshold,
+            else:
+                solver = ContinuousLineCameraSolver(
+                    method=config.solver_method,
                     img_size=img_size,
-                    normalized_annots=True,
-                    max_workers=1,
+                    conf_threshold=config.conf_threshold,
                 )
+            self.evalai_metrics[stage] = EvalAIMetric(
+                pred2cam=solver,
+                threshold=config.dist_threshold,
+                img_size=img_size,
+                normalized_annots=True,
+                max_workers=1,
+            )
 
     def select_model(self, model: ModelImplem) -> None:
         self.model = model
@@ -222,7 +228,12 @@ class BasicCalibration(L.LightningModule):
         self.metrics[stage].update(preds_kpts, targets_kpts)
         if stage in self.evalai_metrics and raw_annots is not None:
             names = frame_ids or [str(i) for i in range(len(raw_annots))]
-            self.evalai_metrics[stage].update(preds_kpts, raw_annots, names)
+            solver_input = (
+                preds_kpts
+                if self.config.target_mode == "sportlight57"
+                else probs
+            )
+            self.evalai_metrics[stage].update(solver_input, raw_annots, names)
 
     def _log_epoch_metrics(self, stage: str) -> None:
         metric = self.metrics[stage]
