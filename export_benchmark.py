@@ -155,6 +155,9 @@ def benchmark_onnxruntime(
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"[skip] {provider} failed to initialize: {exc}")
         return None
+    if provider not in sess.get_providers():
+        print(f"[skip] {provider} fell back to {sess.get_providers()}")
+        return None
     inp_name = sess.get_inputs()[0].name
     latencies: list[float] = []
     out = None
