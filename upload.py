@@ -32,6 +32,7 @@ def main() -> None:
     parser.add_argument("--model", type=str, default="timm")
     parser.add_argument("--config", type=str, default=None)
     parser.add_argument("--backbone", type=str, default=None)
+    parser.add_argument("--conf_threshold", type=float, default=None)
     parser.add_argument("--hf_username", type=str, default="kevin-nd")
     parser.add_argument("--wandb_url", type=str, default=None)
     parser.add_argument("--skip_erf", action="store_true")
@@ -42,6 +43,8 @@ def main() -> None:
     is_calib = isinstance(config, CalibrationTrainConfig)
     if args.backbone and is_calib:
         config.backbone = args.backbone
+    if args.conf_threshold is not None and is_calib:
+        config.conf_threshold = args.conf_threshold
 
     datamodule, _ = pick_dataset(args.dataset, config)
     # Weights come from the checkpoint, so skip downloading pretrained weights.
@@ -69,11 +72,7 @@ def main() -> None:
     }
 
     erf_metrics: dict[str, float] | None = None
-    if (
-        not args.skip_erf
-        and is_calib
-        and isinstance(task.model, TimmHeatmap)
-    ):
+    if not args.skip_erf and is_calib and isinstance(task.model, TimmHeatmap):
         print("Computing pyramid ERF on 32 validation frames...", flush=True)
         datamodule.setup("validate")
         _, erf_metrics, erf_fig = compute_pyramid_erf(
