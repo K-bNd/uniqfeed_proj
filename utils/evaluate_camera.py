@@ -48,6 +48,8 @@ def get_polylines(
                     dist_to_ext = []
                     for side in sides:
                         intersection = np.cross(line, side)
+                        if abs(intersection[2]) < 1e-12:
+                            continue
                         intersection /= intersection[2]
                         if (
                             0 <= intersection[0] < width
@@ -76,6 +78,8 @@ def get_polylines(
                 dist_to_ext = []
                 for side in sides:
                     intersection = np.cross(line, side)
+                    if abs(intersection[2]) < 1e-12:
+                        continue
                     intersection /= intersection[2]
                     if (
                         0 <= intersection[0] < width
