@@ -274,6 +274,7 @@ def upload_trained_model(
         val_metrics=val_metrics,
         erf_metrics=erf_metrics,
         wandb_url=wandb_url,
+        repo_id=repo_id,
     )
     # Push model first so our custom ModelCard overwrites the default card.
     unwrap_compiled(task.model).push_to_hub(repo_id)
