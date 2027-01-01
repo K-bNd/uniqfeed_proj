@@ -341,9 +341,24 @@ def main() -> None:
         }
         wandb_logger.experiment.config.update(config_dict)
 
-    monitor_metric = "val/pcks-2.0"
+    # TODO: add a line-based pred2cam solver for soccernet26 so both modes can
+    # monitor val/evalai directly
+    use_evalai = (
+        isinstance(config, CalibrationTrainConfig)
+        and config.target_mode == "sportlight57"
+    )
+    if use_evalai:
+        monitor_metric = "val/evalai"
+        ckpt_filename = (
+            "{epoch}-val_evalai{val/evalai:.3f}-val_pcks2{val/pcks-2.0:.3f}"
+        )
+    else:
+        monitor_metric = "val/pcks-2.0"
+        ckpt_filename = (
+            "{epoch}-val_pcks2{val/pcks-2.0:.3f}-val_l2{val/l2:.2f}"
+        )
     checkpoint_callback = ModelCheckpoint(
-        filename="{epoch}-val_pcks2{val/pcks-2.0:.3f}-val_l2{val/l2:.2f}",
+        filename=ckpt_filename,
         monitor=monitor_metric,
         mode="max",
         save_top_k=5,
