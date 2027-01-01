@@ -21,6 +21,15 @@ dependencies = [
     "wandb>=0.32.0",
 ]
 
+[project.optional-dependencies]
+export = [
+    "onnx>=1.17.0",
+    "onnxruntime-gpu>=1.20.0; sys_platform == 'linux'",
+    "onnxscript>=0.2.0",
+    "tensorrt-cu12>=10.0,<11; sys_platform == 'linux'",
+    "tensorrt-cu12-libs>=10.0,<11; sys_platform == 'linux'",
+]
+
 [dependency-groups]
 dev = [
     "ipykernel>=7.4.0",
