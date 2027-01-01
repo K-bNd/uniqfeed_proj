@@ -7,7 +7,12 @@ from torch import nn, optim
 
 from configs.config_models import CalibrationTrainConfig
 from models import ModelImplem
-from utils.heatmaps import extract_peaks, gaussian_heatmaps, logits_to_probs
+from utils.heatmaps import (
+    extract_peaks,
+    gaussian_heatmaps,
+    logits_to_probs,
+    polyline_heatmaps,
+)
 from utils.metrics import EvalAIMetric, KeypointL2Metric
 from utils.solver import KeypointCameraSolver
 from utils.visualize import plot_prediction_overlays
@@ -72,12 +77,19 @@ class BasicCalibration(L.LightningModule):
     ) -> torch.Tensor:
         logits = self(batch["image"])
         points = batch["points"]
-        inside = ((points >= 0) & (points <= 1)).all(dim=-1)
-        mask = batch["mask"] & inside
-
-        target = gaussian_heatmaps(
-            points, mask, logits.shape[-2:], self.config.sigma
-        )
+        if self.config.target_mode == "soccernet26":
+            # Keep out-of-frame endpoints so cv2.polylines clips segments
+            # accurately across the visible image boundary.
+            mask = batch["mask"]
+            target = polyline_heatmaps(
+                points, mask, logits.shape[-2:], self.config.sigma
+            )
+        else:
+            inside = ((points >= 0) & (points <= 1)).all(dim=-1)
+            mask = batch["mask"] & inside
+            target = gaussian_heatmaps(
+                points, mask, logits.shape[-2:], self.config.sigma
+            )
         channel_mask = batch.get("channel_mask")
         if channel_mask is None:
             channel_mask = torch.ones_like(mask[..., 0])
