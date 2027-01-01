@@ -33,7 +33,7 @@ line-length = 79
 
 [tool.ruff.lint]
 # Add `line-too-long` and Google-style `pydocstyle` rules.
-extend-select = ["E501", "D"]
+extend-select = ["E501", "D", "I"]
 ignore = ["D100", "D102", "D104", "D105", "D107"]
 
 [tool.ruff.lint.pydocstyle]
